@@ -37,10 +37,10 @@ export function loadInstagramMedia(rawUrl: string): Promise<InstagramMedia | nul
       const type = response.headers.get("content-type") ?? "";
       if (!type.includes("application/json")) return null;
       const data = (await response.json()) as Partial<InstagramMedia>;
-      return {
-        videoUrl: typeof data.videoUrl === "string" ? data.videoUrl : null,
-        poster: typeof data.poster === "string" ? data.poster : null,
-      };
+      const videoUrl = typeof data.videoUrl === "string" ? data.videoUrl : null;
+      const poster = typeof data.poster === "string" ? data.poster : null;
+      if (!videoUrl && !poster) return null;
+      return { videoUrl, poster };
     })
     .catch(() => null);
 

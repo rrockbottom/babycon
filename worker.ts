@@ -817,7 +817,8 @@ function decodeInstagramValue(value: string) {
     .replace(/\\u0026/gi, "&")
     .replace(/\\u003D/gi, "=")
     .replace(/\\u00253D/gi, "%3D")
-    .replace(/\\\//g, "/")
+    // Handles both single-escaped (\/) and double-escaped (\\\/) slashes.
+    .replace(/\\+\//g, "/")
     .replace(/&amp;/g, "&");
 }
 
@@ -843,28 +844,58 @@ function extractInstagramVideo(html: string, shortcode: string) {
     }
     index = html.indexOf(marker, index + marker.length);
   }
+  // The /embed/captioned/ page exposes the video as an escaped \"video_url\":\"...\" field.
+  const embed = html.match(/\\"video_url\\":\\"(.+?)\\"/);
+  if (embed) {
+    const url = decodeInstagramValue(embed[1]);
+    if (!fallback) fallback = url;
+  }
   return fallback;
+}
+
+function extractInstagramPoster(html: string) {
+  const match = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i);
+  return match ? decodeInstagramValue(match[1]) : null;
+}
+
+async function fetchInstagramHtml(url: string) {
+  try {
+    const response = await fetch(url, {
+      headers: {
+        "user-agent": INSTAGRAM_CRAWLER_UA,
+        "accept-language": "en-US,en;q=0.9",
+        accept: "text/html,application/xhtml+xml",
+      },
+      redirect: "follow",
+    });
+    return response.ok ? await response.text() : null;
+  } catch {
+    return null;
+  }
 }
 
 async function resolveInstagramMedia(rawUrl: string) {
   const target = instagramTarget(rawUrl);
   if (!target) return null;
-  const response = await fetch(target.url, {
-    headers: {
-      "user-agent": INSTAGRAM_CRAWLER_UA,
-      "accept-language": "en-US,en;q=0.9",
-      accept: "text/html,application/xhtml+xml",
-    },
-    redirect: "follow",
-  });
-  if (!response.ok) return null;
-  const html = await response.text();
-  const video = extractInstagramVideo(html, target.id);
-  const poster = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i);
-  return {
-    videoUrl: video,
-    poster: poster ? decodeInstagramValue(poster[1]) : null,
-  };
+
+  const html = await fetchInstagramHtml(target.url);
+  let video = html ? extractInstagramVideo(html, target.id) : null;
+  let poster = html ? extractInstagramPoster(html) : null;
+
+  // The public page is sometimes served as an app shell. The embed page is a
+  // second, usually reliable source for the direct MP4.
+  if (!video) {
+    const embed = await fetchInstagramHtml(
+      `https://www.instagram.com/${target.type}/${target.id}/embed/captioned/`,
+    );
+    if (embed) {
+      video = extractInstagramVideo(embed, target.id);
+      poster = poster ?? extractInstagramPoster(embed);
+    }
+  }
+
+  if (!video && !poster) return null;
+  return { videoUrl: video, poster };
 }
 
 async function handleInstagram(request: Request, env: Env, ctx: ExecutionContext) {
@@ -876,7 +907,7 @@ async function handleInstagram(request: Request, env: Env, ctx: ExecutionContext
 
   const cache = caches.default;
   const cacheKey = new Request(
-    `${url.origin}/api/instagram?url=${encodeURIComponent(raw.trim())}`,
+    `${url.origin}/api/instagram?url=${encodeURIComponent(raw.trim())}&v=2`,
     { method: "GET" },
   );
   let media: { videoUrl: string | null; poster: string | null } | null = null;
@@ -889,7 +920,9 @@ async function handleInstagram(request: Request, env: Env, ctx: ExecutionContext
     } catch {
       media = null;
     }
-    if (media) {
+    // Never cache an empty result: a transient Instagram response should be
+    // retried instead of leaving the video stuck as unavailable.
+    if (media && (media.videoUrl || media.poster)) {
       const response = json(media, 200, { "cache-control": "public, max-age=300, s-maxage=1800" });
       ctx.waitUntil(cache.put(cacheKey, response.clone()));
     }
