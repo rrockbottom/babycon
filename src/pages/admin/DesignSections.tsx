@@ -13,7 +13,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import type { Banner, Category, ContactInfo, InstagramFeedItem } from "../../types";
+import type { Banner, Category, Collection, ContactInfo, InstagramFeedItem } from "../../types";
 import type { AgeGroup, CatalogData, TrashKind } from "../../lib/catalog-store";
 import { InstagramMedia } from "../../components/InstagramMedia";
 import { isInstagramUrl } from "../../lib/instagram";
@@ -640,6 +640,186 @@ export function ContactSection({
           </div>
         </div>
       </Panel>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Collections
+// ---------------------------------------------------------------------------
+
+export function CollectionsSection({
+  catalog,
+  update,
+  onDelete,
+  upload,
+  displayUrl,
+  notify,
+}: {
+  catalog: CatalogData;
+  update: Mutator;
+  onDelete: DeleteFn;
+  upload: UploadFn;
+  displayUrl: DisplayFn;
+  notify: (message: string) => void;
+}) {
+  const collections = catalog.collections ?? [];
+
+  function addCollection() {
+    const collection: Collection = {
+      id: uid("col"),
+      name: "New collection",
+      slug: `new-collection-${Date.now().toString(36).slice(-4)}`,
+      eyebrow: "Collection",
+      description: "",
+      image: "/images/reference/cat-baby-clothing.jpg",
+      videoUrl: null,
+      sortOrder: collections.length,
+      isFeatured: false,
+    };
+    update((next) => {
+      next.collections = [...(next.collections ?? []), collection];
+    });
+    notify("Collection added");
+  }
+
+  function saveCollection(nextCollection: Collection) {
+    update((next) => {
+      next.collections = (next.collections ?? []).map((item) => (item.id === nextCollection.id ? nextCollection : item));
+    });
+    notify("Collection saved");
+  }
+
+  function move(index: number, direction: -1 | 1) {
+    update((next) => {
+      const list = [...(next.collections ?? [])];
+      const target = index + direction;
+      if (target < 0 || target >= list.length) return;
+      [list[index], list[target]] = [list[target], list[index]];
+      next.collections = list.map((item, itemIndex) => ({ ...item, sortOrder: itemIndex }));
+    });
+  }
+
+  return (
+    <Panel
+      title="Collections"
+      subtitle="Collections group products for storefront pages. Edit the collections already used by your products here."
+      action={
+        <button type="button" onClick={addCollection} className="btn btn-primary h-9 px-4 text-[11px]">
+          <Plus className="size-3.5" /> Add collection
+        </button>
+      }
+    >
+      {collections.length ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {collections.map((collection, index) => (
+            <CollectionCard
+              key={collection.id}
+              collection={collection}
+              index={index}
+              total={collections.length}
+              onSave={saveCollection}
+              onMove={move}
+              onDelete={() =>
+                onDelete("collection", collection.name, collection, (next) => {
+                  next.collections = (next.collections ?? []).filter((item) => item.id !== collection.id);
+                })
+              }
+              upload={upload}
+              displayUrl={displayUrl}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="rounded-xl border border-dashed border-line p-5 text-center text-xs text-mauve">No collections yet. Add one to group products.</p>
+      )}
+    </Panel>
+  );
+}
+
+function CollectionCard({
+  collection,
+  index,
+  total,
+  onSave,
+  onMove,
+  onDelete,
+  upload,
+  displayUrl,
+}: {
+  collection: Collection;
+  index: number;
+  total: number;
+  onSave: (collection: Collection) => void;
+  onMove: (index: number, direction: -1 | 1) => void;
+  onDelete: () => void;
+  upload: UploadFn;
+  displayUrl: DisplayFn;
+}) {
+  const [draft, setDraft] = useState<Collection>(collection);
+  useEffect(() => setDraft(collection), [collection]);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(collection);
+
+  return (
+    <div className="flex flex-col rounded-2xl border border-line bg-sand p-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-mauve">
+          <FolderTree className="size-3.5 text-berry" /> Collection {index + 1}
+        </span>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => onMove(index, -1)} disabled={index === 0} aria-label="Move collection up" className="rounded-lg border border-line bg-white p-1.5 disabled:opacity-30">
+            <ArrowUp className="size-3.5" />
+          </button>
+          <button type="button" onClick={() => onMove(index, 1)} disabled={index === total - 1} aria-label="Move collection down" className="rounded-lg border border-line bg-white p-1.5 disabled:opacity-30">
+            <ArrowDown className="size-3.5" />
+          </button>
+          <button type="button" onClick={onDelete} aria-label="Delete collection" className="rounded-lg border border-berry/30 bg-white p-1.5 text-berry hover:bg-berry/10">
+            <Trash2 className="size-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <div className="relative mt-3 aspect-[4/3] overflow-hidden rounded-xl border border-line bg-white">
+        {draft.image ? <img src={displayUrl(draft.image)} alt={draft.name} className="size-full object-cover" /> : <span className="flex size-full items-center justify-center text-mauve"><ImageIcon className="size-5" /></span>}
+      </div>
+
+      <div className="mt-3 grid gap-3">
+        <AdminField label="Name">
+          <input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} className={fieldClass} />
+        </AdminField>
+        <AdminField label="Slug">
+          <input value={draft.slug} onChange={(event) => setDraft({ ...draft, slug: event.target.value })} className={fieldClass} />
+        </AdminField>
+        <AdminField label="Eyebrow">
+          <input value={draft.eyebrow ?? ""} onChange={(event) => setDraft({ ...draft, eyebrow: event.target.value })} className={fieldClass} />
+        </AdminField>
+        <AdminField label="Description">
+          <textarea value={draft.description ?? ""} onChange={(event) => setDraft({ ...draft, description: event.target.value })} rows={2} className="field" />
+        </AdminField>
+        <label className="flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[11px] font-semibold text-navy">
+          <input type="checkbox" checked={Boolean(draft.isFeatured)} onChange={(event) => setDraft({ ...draft, isFeatured: event.target.checked })} className="size-4 accent-berry" />
+          Featured collection
+        </label>
+      </div>
+
+      <div className="mt-3">
+        <ImageUploader
+          label="Collection image"
+          value={draft.image ? [draft.image] : []}
+          onChange={(next) => setDraft({ ...draft, image: next[0] ?? null })}
+          upload={upload}
+          displayUrl={displayUrl}
+          multiple={false}
+          compact
+          hint="Used on collection cards and pages."
+        />
+      </div>
+
+      <div className="mt-3 flex justify-end">
+        <button type="button" onClick={() => onSave(draft)} disabled={!dirty} className="btn btn-primary h-9 px-4 text-[11px] disabled:opacity-40">
+          <Check className="size-3.5" /> Save
+        </button>
+      </div>
     </div>
   );
 }

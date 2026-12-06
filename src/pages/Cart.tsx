@@ -1,13 +1,16 @@
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { money } from "../lib/api";
-import { FREE_SHIPPING_THRESHOLD, shippingFor } from "../lib/commerce";
+import { shippingFor } from "../lib/commerce";
+import { useShippingConfig } from "../lib/catalog-store";
 import { useShop } from "../store/shop";
 
 export function Cart() {
   const { cart, subtotal, setQty, remove, count } = useShop();
   const navigate = useNavigate();
-  const shipping = shippingFor(subtotal);
+  const shippingConfig = useShippingConfig();
+  const shipping = shippingFor(subtotal, shippingConfig);
+  const freeAbove = shippingConfig.active ? shippingConfig.freeAbove : 0;
 
   if (cart.length === 0) {
     return (
@@ -92,9 +95,9 @@ export function Cart() {
               <dd className="font-bold text-plum">{money.format(subtotal + shipping)}</dd>
             </div>
           </dl>
-          {subtotal < FREE_SHIPPING_THRESHOLD && (
+          {freeAbove > 0 && subtotal < freeAbove && (
             <p className="mt-3 rounded-xl bg-blush px-3 py-2 text-[11px] text-berry">
-              Add {money.format(FREE_SHIPPING_THRESHOLD - subtotal)} more to unlock free shipping.
+              Add {money.format(freeAbove - subtotal)} more to unlock free shipping.
             </p>
           )}
           <button onClick={() => navigate("/checkout")} className="btn btn-primary mt-4 w-full">

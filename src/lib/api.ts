@@ -321,7 +321,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
         }
       }
       const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.item.quantity, 0);
-      const shipping = shippingFor(subtotal);
+      const shipping = shippingFor(subtotal, catalog.shipping);
       const coupon = catalog.coupon;
       const couponCode = String(payload.couponCode ?? "").trim().toUpperCase();
       const discount =

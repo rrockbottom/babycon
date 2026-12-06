@@ -561,6 +561,7 @@ type WorkerProduct = {
 type WorkerCatalog = {
   products?: WorkerProduct[];
   coupon?: { code?: string; amount?: number; active?: boolean } | null;
+  shipping?: { fee?: number; freeAbove?: number; active?: boolean } | null;
   [key: string]: unknown;
 };
 
@@ -723,7 +724,7 @@ async function handleCreateOrder(request: Request, env: Env) {
       (sum, line) => sum + (Number(line.product.price) || 0) * line.quantity,
       0,
     );
-    const shipping = shippingFor(subtotal);
+    const shipping = shippingFor(subtotal, catalog.shipping);
     const coupon = catalog.coupon;
     const couponCode =
       typeof payload.couponCode === "string" ? payload.couponCode.trim().toUpperCase() : "";

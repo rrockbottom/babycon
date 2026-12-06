@@ -1,12 +1,16 @@
 import { Link, useNavigate } from "react-router-dom";
 import { Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { money } from "../lib/api";
-import { FREE_SHIPPING_THRESHOLD, shippingFor } from "../lib/commerce";
+import { shippingFor } from "../lib/commerce";
+import { useShippingConfig } from "../lib/catalog-store";
 import { useShop } from "../store/shop";
 
 export function CartDrawer() {
   const { cart, drawerOpen, setDrawerOpen, remove, setQty, subtotal, count } = useShop();
   const navigate = useNavigate();
+  const shippingConfig = useShippingConfig();
+  const shipping = shippingFor(subtotal, shippingConfig);
+  const freeAbove = shippingConfig.active ? shippingConfig.freeAbove : 0;
 
   return (
     <div className={`fixed inset-0 z-50 ${drawerOpen ? "" : "pointer-events-none"}`}>
@@ -83,9 +87,11 @@ export function CartDrawer() {
                 <span className="font-bold text-plum">{money.format(subtotal)}</span>
               </div>
               <p className="mt-1 text-[11px] text-mauve">
-                {shippingFor(subtotal) === 0
+                {shipping === 0
                   ? "Free shipping unlocked 🎉"
-                  : `Add ${money.format(FREE_SHIPPING_THRESHOLD - subtotal)} more for free shipping`}
+                  : freeAbove > 0
+                    ? `Add ${money.format(Math.max(0, freeAbove - subtotal))} more for free shipping`
+                    : "Shipping will be calculated at checkout"}
               </p>
               <div className="mt-3 grid gap-2">
                 <button

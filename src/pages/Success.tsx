@@ -1,8 +1,11 @@
 import { Link, useLocation } from "react-router-dom";
-import { Check, Package, Truck } from "lucide-react";
+import { Check, Download, Package, Truck } from "lucide-react";
 import { money } from "../lib/api";
+import { downloadOrderReceipt } from "../lib/receipt";
+import { readOrders } from "./admin/shared";
+import type { Order } from "../types";
 
-type Order = {
+type OrderState = {
   id: string;
   number: string;
   subtotal: number;
@@ -10,12 +13,32 @@ type Order = {
   discount?: number;
   total: number;
   status: string;
+  paymentStatus?: Order["paymentStatus"];
 };
 
 export function Success() {
   const location = useLocation();
-  const state = location.state as { order?: Order; email?: string } | null;
+  const state = location.state as { order?: OrderState; email?: string } | null;
   const order = state?.order;
+  const stored = order ? readOrders().find((entry) => entry.id === order.id || entry.number === order.number) : undefined;
+  const receiptOrder: Order | null = stored ?? (order
+    ? {
+        id: order.id,
+        number: order.number,
+        userId: null,
+        email: state?.email ?? "",
+        subtotal: Number(order.subtotal) || 0,
+        shipping: Number(order.shipping) || 0,
+        discount: Number(order.discount) || 0,
+        total: Number(order.total) || 0,
+        status: order.status,
+        paymentMethod: "COD",
+        paymentStatus: order.paymentStatus,
+        receiptNumber: `RCPT-${order.number}`,
+        items: [],
+        createdAt: new Date().toISOString(),
+      }
+    : null);
 
   return (
     <div className="container-x py-14">
@@ -62,6 +85,21 @@ export function Success() {
             </div>
           </div>
         )}
+
+        {receiptOrder ? (
+          <div className="mt-5 rounded-2xl border border-[#ecdde5] bg-[linear-gradient(135deg,#fff8fb,#f6fbff)] p-4 text-left">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-berry">Receipt ready</p>
+            <p className="mt-1 text-sm font-semibold text-plum">Download your Babycon payment receipt</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-mauve">A neat receipt with your order details, items, and payment summary.</p>
+            <button
+              type="button"
+              onClick={() => downloadOrderReceipt(receiptOrder)}
+              className="btn btn-primary mt-3 h-10 px-5 text-[11px]"
+            >
+              <Download className="size-4" /> Download receipt
+            </button>
+          </div>
+        ) : null}
 
         <div className="mt-6 grid gap-2 text-left text-[12px] text-navy/75">
           <p className="flex items-center gap-2">

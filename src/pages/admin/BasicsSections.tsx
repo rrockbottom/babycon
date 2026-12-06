@@ -16,6 +16,7 @@ import {
   Upload,
 } from "lucide-react";
 import { defaultAgeGroups, type AgeGroup, type CatalogData, type TrashKind } from "../../lib/catalog-store";
+import { DEFAULT_SHIPPING } from "../../lib/commerce";
 import type { Order } from "../../types";
 import { AdminField, ImageUploader, Panel, money, uid } from "./shared";
 import type { DisplayFn, UploadFn } from "./shared";
@@ -30,7 +31,7 @@ export function OverviewSection({
 }: {
   catalog: CatalogData;
   orders: Order[];
-  onNavigate: (section: "sentences" | "ages" | "banners" | "products" | "categories" | "instagram" | "orders" | "contact" | "trash") => void;
+  onNavigate: (section: "sentences" | "ages" | "banners" | "products" | "categories" | "collections" | "instagram" | "orders" | "contact" | "trash") => void;
 }) {
   const newIn = catalog.products.filter((product) =>
     (product.badges ?? []).some((badge) => badge.trim().toLowerCase() === "new in"),
@@ -150,7 +151,7 @@ export function OverviewSection({
       <div className="grid gap-3 sm:grid-cols-3">
         {[
           { label: "Trash", value: catalog.trash?.length ?? 0, hint: "Auto-deletes after 48 hours", section: "trash" as const },
-          { label: "Collections", value: catalog.collections.length, hint: "Used in product checklists", section: "products" as const },
+          { label: "Collections", value: catalog.collections.length, hint: "Curated product groups", section: "collections" as const },
           { label: "Categories", value: catalog.categories.length, hint: "Explore by category tiles", section: "categories" as const },
         ].map((item) => (
           <button key={item.label} type="button" onClick={() => onNavigate(item.section)} className="rounded-2xl border border-line bg-white p-4 text-left transition hover:border-berry/40">
@@ -180,6 +181,13 @@ export function SentencesSection({
   const coupon = catalog.coupon ?? { code: "", amount: 0, active: false, label: "" };
   const [couponDraft, setCouponDraft] = useState(coupon);
   useEffect(() => setCouponDraft(catalog.coupon ?? { code: "", amount: 0, active: false, label: "" }), [catalog.coupon?.code, catalog.coupon?.amount, catalog.coupon?.active, catalog.coupon?.label]);
+
+  const shipping = catalog.shipping ?? DEFAULT_SHIPPING;
+  const [shippingDraft, setShippingDraft] = useState(shipping);
+  useEffect(
+    () => setShippingDraft(catalog.shipping ?? DEFAULT_SHIPPING),
+    [catalog.shipping?.fee, catalog.shipping?.freeAbove, catalog.shipping?.active],
+  );
 
   function addSentence(event: React.FormEvent) {
     event.preventDefault();
@@ -221,6 +229,17 @@ export function SentencesSection({
       };
     });
     notify("Coupon saved");
+  }
+
+  function saveShipping() {
+    update((next) => {
+      next.shipping = {
+        fee: Math.max(0, Math.round(Number(shippingDraft.fee) || 0)),
+        freeAbove: Math.max(0, Math.round(Number(shippingDraft.freeAbove) || 0)),
+        active: Boolean(shippingDraft.active),
+      };
+    });
+    notify("Shipping charge saved");
   }
 
   return (
@@ -278,6 +297,33 @@ export function SentencesSection({
           </div>
         </div>
       </div>
+
+      <Panel
+        title="Shipping charge"
+        subtitle="Set the delivery fee and the free-shipping minimum. This is used across the cart, checkout, and product pages."
+        action={<span className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wide ${shippingDraft.active ? "bg-cerulean/10 text-cerulean" : "bg-line text-mauve"}`}>{shippingDraft.active ? "Active" : "Free shipping"}</span>}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <AdminField label="Shipping fee (Rs)" hint="Charged when the order is below the free-shipping amount.">
+            <input type="number" min={0} value={shippingDraft.fee} onChange={(e) => setShippingDraft({ ...shippingDraft, fee: Number(e.target.value) })} className="field h-10" placeholder="79" />
+          </AdminField>
+          <AdminField label="Free shipping above (Rs)" hint="Orders at or above this amount get free shipping.">
+            <input type="number" min={0} value={shippingDraft.freeAbove} onChange={(e) => setShippingDraft({ ...shippingDraft, freeAbove: Number(e.target.value) })} className="field h-10" placeholder="1999" />
+          </AdminField>
+          <label className="flex items-center gap-3 rounded-xl border border-line bg-sand px-4 py-3 text-sm font-semibold text-navy sm:col-span-2">
+            <input type="checkbox" checked={Boolean(shippingDraft.active)} onChange={(e) => setShippingDraft({ ...shippingDraft, active: e.target.checked })} className="size-4 accent-berry" />
+            Shipping charge is active (turn off for free shipping on every order)
+          </label>
+        </div>
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <p className="text-[11px] text-mauve">
+            {shippingDraft.active
+              ? `Rs ${Math.max(0, Number(shippingDraft.fee) || 0)} shipping, free above Rs ${Math.max(0, Number(shippingDraft.freeAbove) || 0)}.`
+              : "Every order will get free shipping."}
+          </p>
+          <button type="button" onClick={saveShipping} className="btn btn-primary h-9 px-4 text-[11px]"><Check className="size-3.5" /> Save shipping</button>
+        </div>
+      </Panel>
 
       <Panel
         title="Coupon code"

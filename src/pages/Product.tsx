@@ -17,7 +17,8 @@ import { useShop } from "../store/shop";
 import type { ProductDetail } from "../types";
 import { ProductCard } from "../components/ProductCard";
 import { Doodle } from "../components/Doodles";
-import { useCatalogVersion } from "../lib/catalog-store";
+import { useCatalogVersion, useShippingConfig } from "../lib/catalog-store";
+import { shippingHeadline, shippingShortLabel } from "../lib/commerce";
 import { colorAvailable, firstAvailableSelection, hasVariantStock, sizeAvailable, variantAvailable } from "../lib/variants";
 
 export function Product() {
@@ -30,6 +31,7 @@ export function Product() {
   const [qty, setQty] = useState(1);
   const [active, setActive] = useState(0);
   const catalogVersion = useCatalogVersion();
+  const shipping = useShippingConfig();
 
   useEffect(() => {
     setProduct(null);
@@ -41,6 +43,12 @@ export function Product() {
         const selection = firstAvailableSelection(data);
         setSize(selection.size);
         setColor(selection.color);
+        const colorIndex = selection.color ? data.colors.findIndex((entry) => entry === selection.color) : -1;
+        if (colorIndex >= 0 && data.images.length > 0) {
+          setActive(Math.min(colorIndex, data.images.length - 1));
+        } else {
+          setActive(0);
+        }
       })
       .catch(() => setError(true));
   }, [slug, catalogVersion]);
@@ -131,13 +139,19 @@ export function Product() {
             <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">
               {product.images.map((item, index) => (
                 <button
-                  key={item.url}
-                  onClick={() => setActive(index)}
+                  key={`${item.url}-${index}`}
+                  onClick={() => {
+                    setActive(index);
+                    if (product.colors.length > 0) {
+                      const nextColor = product.colors[Math.min(index, product.colors.length - 1)];
+                      if (nextColor) setColor(nextColor);
+                    }
+                  }}
                   className={`size-16 shrink-0 overflow-hidden rounded-xl border-2 transition ${
                     index === active ? "border-berry shadow-sm" : "border-transparent opacity-70 hover:opacity-100"
                   }`}
                 >
-                  <img src={assetUrl(item.url)} alt="" className="size-full object-cover" />
+                  <img src={assetUrl(item.url)} alt={product.colors[index] ? `${product.name} ${product.colors[index]}` : product.name} className="size-full object-cover" />
                 </button>
               ))}
             </div>
@@ -181,7 +195,7 @@ export function Product() {
                 </span>
               ) : null}
             </div>
-            <p className="mt-1.5 text-[11px] text-mauve">Inclusive of all taxes · Free shipping over ₹1999</p>
+            <p className="mt-1.5 text-[11px] text-mauve">Inclusive of all taxes · {shippingShortLabel(shipping)}</p>
           </div>
 
           <p className="mt-4 text-sm leading-relaxed text-navy/75">{product.shortDescription}</p>
@@ -224,7 +238,14 @@ export function Product() {
                   return (
                     <button
                       key={option}
-                      onClick={() => !soldOut && setColor(option)}
+                      onClick={() => {
+                        if (soldOut) return;
+                        setColor(option);
+                        const imageIndex = product.colors.indexOf(option);
+                        if (imageIndex >= 0 && product.images.length > 0) {
+                          setActive(Math.min(imageIndex, product.images.length - 1));
+                        }
+                      }}
                       disabled={soldOut}
                       className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                         color === option
@@ -323,7 +344,7 @@ export function Product() {
               </summary>
               <p className="mt-2 text-[13px] leading-relaxed text-mauve">
                 {product.returnsPolicy ||
-                  "Free shipping on orders above ₹1999. Orders are dispatched in 24–48 hours and usually arrive in 3–6 working days. Unused pieces with tags can be exchanged within 7 days."}
+                  `${shippingHeadline(shipping)}. Orders are dispatched in 24–48 hours and usually arrive in 3–6 working days. Unused pieces with tags can be exchanged within 7 days.`}
               </p>
             </details>
           </div>

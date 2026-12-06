@@ -5,7 +5,8 @@ import { api } from "../lib/api";
 import type { Category, Collection, ProductList } from "../types";
 import { ProductCard } from "../components/ProductCard";
 import { Doodle } from "../components/Doodles";
-import { useCatalogVersion } from "../lib/catalog-store";
+import { useCatalogVersion, useShippingConfig } from "../lib/catalog-store";
+import { shippingShortLabel } from "../lib/commerce";
 
 const sorts = [
   { value: "", label: "Featured" },
@@ -29,6 +30,7 @@ export function Shop() {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [loading, setLoading] = useState(true);
   const catalogVersion = useCatalogVersion();
+  const shipping = useShippingConfig();
 
   const q = params.get("q") ?? "";
   const category = params.get("category") ?? "";
@@ -93,7 +95,7 @@ export function Shop() {
             {data?.total ?? 0} pieces across muslin, gentle cotton and everyday newborn layers.
           </p>
           <span className="mt-5 inline-flex items-center gap-1.5 rounded-[40px] border border-line bg-white px-4 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-cerulean">
-            <Sparkles className="size-3.5" /> Free shipping over ₹1999
+            <Sparkles className="size-3.5" /> {shippingShortLabel(shipping)}
           </span>
         </div>
       </section>

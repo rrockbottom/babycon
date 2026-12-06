@@ -7,9 +7,11 @@ import type {
   ContactInfo,
   Faq,
   InstagramFeedItem,
+  ShippingConfig,
   Testimonial,
 } from "../types";
 import { adminAuthHeaders } from "./admin-session";
+import { DEFAULT_SHIPPING, normalizeShipping } from "./commerce";
 import { syncVariantStock } from "./variants";
 
 export type CatalogProduct = {
@@ -101,6 +103,7 @@ export type CatalogData = {
   ageImages: string[];
   movingSentences: string[];
   coupon?: Coupon | null;
+  shipping: ShippingConfig;
   instagramFeed: InstagramFeedItem[];
   contact: ContactInfo;
   trash: TrashItem[];
@@ -277,6 +280,7 @@ function baseData(): CatalogData {
     ageImages: [...defaultAgeImages],
     movingSentences: [...defaultMovingSentences],
     coupon: null,
+    shipping: { ...DEFAULT_SHIPPING },
     instagramFeed: [],
     contact: { ...defaultContact },
     trash: [],
@@ -349,6 +353,7 @@ function normalizeCatalog(parsed: Partial<CatalogData>): CatalogData {
           label: String((parsed.coupon as Coupon).label || ""),
         }
       : defaults.coupon ?? null,
+    shipping: normalizeShipping(parsed.shipping),
     instagramFeed: normalizeInstagram(parsed.instagramFeed),
     contact: { ...defaults.contact, ...(parsed.contact ?? {}) },
     trash: Array.isArray(parsed.trash) ? parsed.trash : [],
@@ -682,6 +687,25 @@ function getVersion() {
 
 export function useCatalogVersion() {
   return useSyncExternalStore(subscribe, getVersion, () => 0);
+}
+
+/**
+ * Shipping settings are read synchronously so the cart, checkout, product and
+ * header all show the exact fee saved from the admin panel without waiting for
+ * an async catalog fetch.
+ */
+export function getShippingConfig(): ShippingConfig {
+  try {
+    if (cacheData) return cacheData.shipping ?? DEFAULT_SHIPPING;
+    return readRaw().shipping ?? DEFAULT_SHIPPING;
+  } catch {
+    return DEFAULT_SHIPPING;
+  }
+}
+
+export function useShippingConfig(): ShippingConfig {
+  useCatalogVersion();
+  return getShippingConfig();
 }
 
 export async function uploadMedia(file: File): Promise<string> {

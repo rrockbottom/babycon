@@ -24,6 +24,7 @@ import { AgesSection, OverviewSection, SentencesSection } from "./admin/BasicsSe
 import {
   BannersSection,
   CategoriesSection,
+  CollectionsSection,
   ContactSection,
   InstagramSection,
 } from "./admin/DesignSections";
@@ -61,6 +62,7 @@ type Section =
   | "banners"
   | "products"
   | "categories"
+  | "collections"
   | "instagram"
   | "orders"
   | "contact"
@@ -74,6 +76,7 @@ const sections: { key: Section; label: string; icon: typeof LayoutDashboard; hin
   { key: "banners", label: "Banner frames", icon: ImageIcon, hint: "Moving hero banners" },
   { key: "products", label: "Products", icon: Package, hint: "Catalog & badges" },
   { key: "categories", label: "Categories", icon: FolderTree, hint: "Explore tiles" },
+  { key: "collections", label: "Collections", icon: Sparkles, hint: "Product collections" },
   { key: "instagram", label: "Instagram feed", icon: AtSign, hint: "Video embeds" },
   { key: "orders", label: "Orders & payments", icon: ShoppingBag, hint: "Receipts & status" },
   { key: "contact", label: "Contact us", icon: Mail, hint: "Store contact details" },
@@ -422,6 +425,8 @@ function AdminConsole({
         return <ProductsSection catalog={catalog} search={search} update={update} onDelete={deleteEntity} upload={upload} displayUrl={displayUrl} notify={notify} />;
       case "categories":
         return <CategoriesSection catalog={catalog} update={update} onDelete={deleteEntity} upload={upload} displayUrl={displayUrl} notify={notify} />;
+      case "collections":
+        return <CollectionsSection catalog={catalog} update={update} onDelete={deleteEntity} upload={upload} displayUrl={displayUrl} notify={notify} />;
       case "instagram":
         return <InstagramSection catalog={catalog} update={update} onDelete={deleteEntity} notify={notify} />;
       case "orders":

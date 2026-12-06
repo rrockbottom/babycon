@@ -132,6 +132,12 @@ export type ContactInfo = {
   youtube: string;
 };
 
+export type ShippingConfig = {
+  fee: number;
+  freeAbove: number;
+  active: boolean;
+};
+
 export type HomeData = {
   categories: Category[];
   collections: Collection[];

@@ -1,7 +1,8 @@
 ﻿import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Package, Search, Truck, CheckCircle2, Clock, MapPin } from "lucide-react";
+import { CheckCircle2, Clock, Download, MapPin, Package, Search, Truck } from "lucide-react";
 import { money } from "../lib/api";
+import { downloadOrderReceipt } from "../lib/receipt";
 import { mergeOrders } from "../lib/orders-server";
 import { readOrders } from "./admin/shared";
 import type { Order } from "../types";
@@ -168,6 +169,13 @@ export function TrackOrder() {
                 ) : null}
 
                 <div className="mt-5 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => downloadOrderReceipt(order)}
+                    className="btn btn-outline h-9 px-4 text-xs"
+                  >
+                    <Download className="size-3.5" /> Download receipt
+                  </button>
                   <Link to="/contact" className="btn btn-outline h-9 px-4 text-xs">Need help</Link>
                   <Link to="/shop" className="btn btn-primary h-9 px-4 text-xs">Continue shopping</Link>
                 </div>

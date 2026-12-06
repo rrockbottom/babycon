@@ -17,7 +17,8 @@ import {
 import { api } from "../lib/api";
 import type { Category, Collection } from "../types";
 import { useShop } from "../store/shop";
-import { defaultAgeGroups, loadCatalog, useCatalogVersion } from "../lib/catalog-store";
+import { defaultAgeGroups, getShippingConfig, loadCatalog, useCatalogVersion } from "../lib/catalog-store";
+import { shippingHeadline } from "../lib/commerce";
 import { Doodle } from "./Doodles";
 import { Logo } from "./Logo";
 
@@ -27,7 +28,7 @@ const iconClass =
 const navClass =
   "rounded-full px-3.5 py-2 text-[12.5px] font-semibold text-black transition hover:bg-blush hover:text-berry";
 
-const fallbackSentences = [
+const defaultFallbackSentences = [
   "FREE SHIPPING on all orders above ₹1999",
   "Welcome to the Babycon store",
   "Gentle muslin · made in small batches",
@@ -60,6 +61,7 @@ export function Header() {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [ageGroups, setAgeGroups] = useState(defaultAgeGroups);
   const [sentences, setSentences] = useState<string[]>([]);
+  const [shippingText, setShippingText] = useState(() => shippingHeadline(getShippingConfig()));
   const [open, setOpen] = useState(false);
   const [mega, setMega] = useState(false);
   const [query, setQuery] = useState("");
@@ -77,6 +79,7 @@ export function Header() {
         setSentences(
           (catalog.movingSentences ?? []).filter((item) => item.trim().length > 0),
         );
+        setShippingText(shippingHeadline(catalog.shipping));
       })
       .catch(() => setAgeGroups(defaultAgeGroups));
   }, [catalogVersion]);
@@ -108,7 +111,7 @@ export function Header() {
         <div className="flex w-max marquee">
           {[0, 1].map((copy) => (
             <div key={copy} className="flex min-w-[100vw] shrink-0 items-center justify-around gap-10 py-2.5 pr-10 text-[11px] font-semibold tracking-[0.06em]">
-              {(sentences.length ? sentences : fallbackSentences).map((sentence, index) => (
+              {(sentences.length ? sentences : defaultFallbackSentences).map((sentence, index) => (
                 <span key={`${copy}-${index}-${sentence}`} className="whitespace-nowrap text-black">
                   {index === 0 ? "🎁" : "✦"} {sentence}
                 </span>
@@ -379,7 +382,7 @@ export function Header() {
                 🎁
               </span>
               <p className="text-[11px] font-semibold leading-snug text-navy">
-                Free shipping on all orders above ₹1999
+                {shippingText}
               </p>
             </div>
           </div>

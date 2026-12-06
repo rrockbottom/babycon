@@ -506,6 +506,18 @@ function ProductEditor({
                 <input value={product.sku} onChange={(event) => set("sku", event.target.value)} className="field h-10" placeholder="BC-0001" />
               </AdminField>
             </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+              <AdminField label="Fabric">
+                <textarea value={product.fabric ?? ""} onChange={(event) => set("fabric", event.target.value || null)} rows={2} className="field" placeholder="100% cotton muslin" />
+              </AdminField>
+              <AdminField label="Care">
+                <textarea value={product.care ?? ""} onChange={(event) => set("care", event.target.value || null)} rows={2} className="field" placeholder="Machine wash cold" />
+              </AdminField>
+              <AdminField label="Returns policy" className="sm:col-span-2 xl:col-span-1">
+                <textarea value={product.returnsPolicy ?? ""} onChange={(event) => set("returnsPolicy", event.target.value || null)} rows={2} className="field" placeholder="7-day easy replacement..." />
+              </AdminField>
+            </div>
           </div>
 
           <div className="min-w-0 space-y-3">
@@ -516,29 +528,29 @@ function ProductEditor({
             </div>
 
             {usesVariants ? (
-              <div className="rounded-2xl border border-line bg-sand p-3">
+              <div className="rounded-2xl border border-line bg-sand p-2.5 sm:p-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-navy/70">Stock by colour &amp; size</p>
-                    <p className="text-[10px] text-mauve">Each cell is the number of pieces ready to ship. When every cell reaches 0 the product is automatically out of stock on the storefront.</p>
+                    <p className="text-[10px] leading-relaxed text-mauve">Each cell is the number of pieces ready to ship. When every cell reaches 0 the product is automatically out of stock on the storefront.</p>
                   </div>
-                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${totalStock > 0 ? "bg-cerulean/10 text-cerulean" : "bg-berry/10 text-berry"}`}>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${totalStock > 0 ? "bg-cerulean/10 text-cerulean" : "bg-berry/10 text-berry"}`}>
                     {totalStock > 0 ? `${totalStock} total` : "Out of stock"}
                   </span>
                 </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-semibold text-navy/70">Set every cell to</span>
-                  <input type="number" min={0} value={fillCount} onChange={(event) => setFillCount(event.target.value)} className="field h-8 w-20 text-center" />
-                  <button type="button" onClick={() => fillVariants(Number(fillCount) || 0)} className="btn btn-outline h-8 px-3 text-[10px]">Apply</button>
-                  <button type="button" onClick={() => fillVariants(0)} className="btn btn-outline h-8 px-3 text-[10px]">Clear all</button>
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <span className="text-[10px] font-semibold text-navy/70">Set all to</span>
+                  <input type="number" min={0} value={fillCount} onChange={(event) => setFillCount(event.target.value)} className="field h-8 w-16 text-center text-[11px]" />
+                  <button type="button" onClick={() => fillVariants(Number(fillCount) || 0)} className="btn btn-outline h-8 px-2.5 text-[10px]">Apply</button>
+                  <button type="button" onClick={() => fillVariants(0)} className="btn btn-outline h-8 px-2.5 text-[10px]">Clear</button>
                 </div>
-                <div className="mt-3 overflow-x-auto">
-                  <table className="w-full min-w-[380px] border-separate border-spacing-0 text-[11px]">
+                <div className="-mx-0.5 mt-3 overflow-x-auto pb-1">
+                  <table className="w-full min-w-[260px] border-separate border-spacing-0 text-[10px] sm:text-[11px]">
                     <thead>
                       <tr>
-                        <th className="sticky left-0 z-[1] bg-sand px-2 py-2 text-left font-bold uppercase tracking-wide text-mauve">Size / colour</th>
+                        <th className="sticky left-0 z-[1] bg-sand px-1.5 py-1.5 text-left text-[9px] font-bold uppercase tracking-[0.08em] text-mauve sm:px-2 sm:text-[10px]">Size</th>
                         {(product.colors.length ? product.colors : ["Stock"]).map((color) => (
-                          <th key={color} className="px-2 py-2 text-center font-bold uppercase tracking-wide text-mauve">{color}</th>
+                          <th key={color} className="px-1 py-1.5 text-center text-[9px] font-bold uppercase tracking-[0.06em] text-mauve sm:px-2 sm:text-[10px]">{color}</th>
                         ))}
                       </tr>
                     </thead>
@@ -547,15 +559,15 @@ function ProductEditor({
                         const size = product.sizes.length ? sizeLabel : "";
                         return (
                           <tr key={sizeLabel}>
-                            <th className="sticky left-0 z-[1] bg-sand px-2 py-1.5 text-left font-semibold text-navy">{sizeLabel}</th>
+                            <th className="sticky left-0 z-[1] bg-sand px-1.5 py-1 text-left text-[10px] font-semibold text-navy sm:px-2 sm:text-[11px]">{sizeLabel}</th>
                             {(product.colors.length ? product.colors : [""]).map((color) => (
-                              <td key={`${size}-${color}`} className="px-1 py-1.5 text-center">
+                              <td key={`${size}-${color}`} className="px-0.5 py-1 text-center sm:px-1">
                                 <input
                                   type="number"
                                   min={0}
                                   value={variants?.[variantKey(size, color)] ?? 0}
                                   onChange={(event) => setVariant(size, color, Number(event.target.value))}
-                                  className="field h-9 w-20 text-center"
+                                  className="field h-8 w-14 px-1 text-center text-[11px] sm:w-16 sm:px-2"
                                   aria-label={`${sizeLabel} ${color || "stock"}`}
                                 />
                               </td>
@@ -647,17 +659,7 @@ function ProductEditor({
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <AdminField label="Fabric">
-            <textarea value={product.fabric ?? ""} onChange={(event) => set("fabric", event.target.value || null)} rows={2} className="field" placeholder="100% cotton muslin" />
-          </AdminField>
-          <AdminField label="Care">
-            <textarea value={product.care ?? ""} onChange={(event) => set("care", event.target.value || null)} rows={2} className="field" placeholder="Machine wash cold" />
-          </AdminField>
-          <AdminField label="Returns policy">
-            <textarea value={product.returnsPolicy ?? ""} onChange={(event) => set("returnsPolicy", event.target.value || null)} rows={2} className="field" placeholder="7-day easy replacement..." />
-          </AdminField>
-        </div>
+
 
         <div className="space-y-3">
           <ImageUploader

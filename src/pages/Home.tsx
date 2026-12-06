@@ -521,8 +521,8 @@ export function Home() {
           <p className="mt-1 text-sm text-mauve">Follow our little world of soft things</p>
           {instagramFeed.length ? (
             <div className="mt-6 overflow-hidden">
-              <div className="insta-marquee flex w-max gap-4">
-                {[...instagramFeed, ...instagramFeed].map((item, index) => (
+              <div className={instagramFeed.length > 1 ? "insta-marquee flex w-max gap-4" : "flex justify-center gap-4"}>
+                {(instagramFeed.length > 1 ? [...instagramFeed, ...instagramFeed] : instagramFeed).map((item, index) => (
                   <InstagramEmbed key={`${item.id}-${index}`} item={item} />
                 ))}
               </div>
