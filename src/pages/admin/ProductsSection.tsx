@@ -468,7 +468,7 @@ function ProductEditor({
       }
     >
       <form onSubmit={submit} className="space-y-5">
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="min-w-0 space-y-3">
             <AdminField label="Product name *">
               <input value={product.name} onChange={(event) => set("name", event.target.value)} className="field h-10" placeholder="Helloworld 3 pcs set" />

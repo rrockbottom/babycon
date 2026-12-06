@@ -93,7 +93,7 @@ export function OverviewSection({
         </div>
       </Panel>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Panel title="Quick actions" subtitle="Jump straight to the part of the storefront you want to change.">
           <div className="grid gap-2">
             {quick.map((item) => (
@@ -410,7 +410,7 @@ export function AgesSection({
         </button>
       }
     >
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {groups.map((group, index) => (
           <AgeCard key={group.id} group={group} index={index} total={groups.length} onSave={saveAge} onMove={move} onDelete={() => onDelete("age", group.label, group, (next) => { next.ageGroups = (next.ageGroups ?? []).filter((item) => item.id !== group.id); next.ageImages = next.ageGroups.map((item) => item.image); })} upload={upload} displayUrl={displayUrl} />
         ))}

@@ -127,7 +127,7 @@ export function Shop() {
       </div>
 
       <div className="container-x py-8">
-        <div className="grid gap-8 lg:grid-cols-[220px_1fr]">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[220px_1fr]">
           <aside className="hidden lg:block">
             <div className="sticky top-40 space-y-6">
               <div className="flex items-center justify-between">

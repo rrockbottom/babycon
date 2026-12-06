@@ -147,8 +147,8 @@ export function Contact() {
       </section>
 
       <div className="container-x py-10 sm:py-14">
-        <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
-          <div>
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
+          <div className="min-w-0">
             <div className="grid gap-3 sm:grid-cols-2">
               {channels.map(({ label, value, hint, href, icon: Icon, external, tone }) => (
                 <a
@@ -266,7 +266,7 @@ export function Contact() {
 
       {faqs.length > 0 ? (
         <section className="border-t border-line bg-sand py-12 sm:py-16">
-          <div className="container-x grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
+          <div className="container-x grid grid-cols-1 gap-6 lg:grid-cols-[0.8fr_1.2fr]">
             <div>
               <span className="section-kicker">
                 <Sparkles className="size-3.5" /> Good to know

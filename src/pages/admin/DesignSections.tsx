@@ -90,7 +90,7 @@ export function BannersSection({
         </button>
       }
     >
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {banners.map((banner, index) => (
           <BannerCard
             key={banner.key}
@@ -605,7 +605,7 @@ export function ContactSection({
   }
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[1.1fr_0.9fr]">
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.1fr_0.9fr]">
       <Panel
         title="Contact us"
         subtitle="These details power the Contact page, footer links and WhatsApp button across the storefront."

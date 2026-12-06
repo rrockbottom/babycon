@@ -168,8 +168,8 @@ export function Checkout() {
       </Link>
       <h1 className="mt-3 text-[32px] text-plum sm:text-[42px]">Checkout</h1>
 
-      <form onSubmit={submit} className="mt-6 grid gap-8 lg:grid-cols-[1.4fr_1fr]">
-        <div className="space-y-5">
+      <form onSubmit={submit} className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1.4fr_1fr]">
+        <div className="min-w-0 space-y-5">
           <section className="rounded-2xl border border-line bg-white p-5">
             <h2 className="text-lg text-plum">Delivery details</h2>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -223,7 +223,7 @@ export function Checkout() {
           </section>
         </div>
 
-        <aside className="h-fit rounded-2xl border border-line bg-white p-5 lg:sticky lg:top-28">
+        <aside className="h-fit min-w-0 rounded-2xl border border-line bg-white p-5 lg:sticky lg:top-28">
           <h2 className="text-lg text-plum">Your order</h2>
           <ul className="mt-3 max-h-64 space-y-2.5 overflow-y-auto">
             {cart.map((item) => (

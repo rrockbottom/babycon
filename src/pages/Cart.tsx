@@ -38,8 +38,8 @@ export function Cart() {
         </Link>
       </div>
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-[1.5fr_1fr]">
-        <div className="divide-y divide-line rounded-2xl border border-line bg-white">
+      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1.5fr_1fr]">
+        <div className="min-w-0 divide-y divide-line rounded-2xl border border-line bg-white">
           {cart.map((item) => (
             <div key={item.key} className="flex gap-3 p-4">
               <Link to={`/product/${item.slug}`} className="size-24 shrink-0 overflow-hidden rounded-xl bg-blush">
@@ -76,7 +76,7 @@ export function Cart() {
           ))}
         </div>
 
-        <aside className="h-fit rounded-2xl border border-line bg-white p-5 lg:sticky lg:top-28">
+        <aside className="h-fit min-w-0 rounded-2xl border border-line bg-white p-5 lg:sticky lg:top-28">
           <h2 className="text-lg text-plum">Order summary</h2>
           <dl className="mt-4 space-y-2 text-sm">
             <div className="flex justify-between">

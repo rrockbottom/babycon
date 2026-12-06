@@ -43,8 +43,8 @@ export function Collection() {
       <section className="relative overflow-hidden border-b border-line bg-[linear-gradient(180deg,#f8c8dc,#ffffff)]">
         <Doodle name="cloud" className="doodle-float right-8 top-8 size-9 opacity-70 sm:right-24 sm:size-12" />
         <Doodle name="heart" className="right-28 top-28 hidden size-6 sm:block" />
-        <div className="container-x grid items-center gap-8 py-10 sm:py-14 lg:grid-cols-[1.1fr_0.9fr]">
-          <div>
+        <div className="container-x grid grid-cols-1 items-center gap-8 py-10 sm:py-14 lg:grid-cols-[1.1fr_0.9fr]">
+          <div className="min-w-0">
             <nav className="flex items-center gap-1.5 text-[11px] text-mauve">
               <Link to="/" className="transition hover:text-berry">
                 Home
@@ -69,7 +69,7 @@ export function Collection() {
             </div>
           </div>
           {collection?.image ? (
-            <div className="relative mx-auto w-full max-w-md overflow-hidden rounded-[28px] bg-blush">
+            <div className="relative mx-auto w-full min-w-0 max-w-md overflow-hidden rounded-[28px] bg-blush">
               <div className="aspect-[4/3]">
                 <img
                   src={assetUrl(collection.image)}

@@ -73,8 +73,8 @@ export function Account() {
         </button>
       </div>
 
-      <div className="mt-7 grid gap-6 lg:grid-cols-[220px_1fr]">
-        <aside className="h-fit rounded-2xl border border-line bg-white p-3 text-sm">
+      <div className="mt-7 grid grid-cols-1 gap-6 lg:grid-cols-[220px_1fr]">
+        <aside className="h-fit min-w-0 rounded-2xl border border-line bg-white p-3 text-sm">
           <Link to="/account" className="block rounded-lg bg-blush px-3 py-2 font-semibold text-berry">
             Orders
           </Link>
@@ -86,7 +86,7 @@ export function Account() {
           </Link>
         </aside>
 
-        <section>
+        <section className="min-w-0">
           <h2 className="flex items-center gap-2 text-lg text-plum">
             <Package className="size-4 text-cerulean" /> Your orders
           </h2>

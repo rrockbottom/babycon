@@ -75,9 +75,9 @@ export function Product() {
 
   if (!product) {
     return (
-      <div className="container-x grid gap-8 py-10 lg:grid-cols-2">
+      <div className="container-x grid grid-cols-1 gap-8 py-10 lg:grid-cols-2">
         <div className="aspect-square animate-pulse rounded-2xl bg-sand" />
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <div className="h-4 w-24 animate-pulse rounded bg-sand" />
           <div className="h-10 w-3/4 animate-pulse rounded bg-sand" />
           <div className="h-5 w-32 animate-pulse rounded bg-sand" />
@@ -104,8 +104,8 @@ export function Product() {
         <span className="line-clamp-1 text-navy/70">{product.name}</span>
       </nav>
 
-      <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
-        <div className="lg:sticky lg:top-28 lg:self-start">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
+        <div className="min-w-0 lg:sticky lg:top-28 lg:self-start">
           <div className="relative aspect-square overflow-hidden rounded-[20px] bg-sand">
             {image ? (
               <img src={assetUrl(image.url)} alt={image.altText || product.name} className="size-full object-cover" />
@@ -144,7 +144,7 @@ export function Product() {
           )}
         </div>
 
-        <div className="lg:py-2">
+        <div className="min-w-0 lg:py-2">
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-cerulean">
             {product.category.name}
           </p>
