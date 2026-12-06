@@ -31,7 +31,7 @@ export function Cart() {
       <div className="flex items-end justify-between">
         <div>
           <p className="eyebrow text-cerulean">Your bag</p>
-          <h1 className="mt-1.5 text-[32px] text-plum sm:text-[42px]">{count} little things</h1>
+          <h1 className="mt-1.5 text-[32px] text-plum sm:text-[42px]">{count} little {count === 1 ? "thing" : "things"}</h1>
         </div>
         <Link to="/shop" className="text-[11px] font-bold uppercase tracking-[0.14em] text-plum hover:text-berry">
           Keep shopping

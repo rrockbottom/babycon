@@ -469,7 +469,7 @@ function ProductEditor({
     >
       <form onSubmit={submit} className="space-y-5">
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <AdminField label="Product name *">
               <input value={product.name} onChange={(event) => set("name", event.target.value)} className="field h-10" placeholder="Helloworld 3 pcs set" />
             </AdminField>
@@ -508,7 +508,7 @@ function ProductEditor({
             </div>
           </div>
 
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <div className="grid gap-2 sm:grid-cols-2">
               <Toggle checked={inStock} onChange={toggleStock} label={inStock ? "In stock" : "Out of stock"} hint="Driven by the colour and size counts below" />
               <Toggle checked={newIn} onChange={setBadges} label="New in badge" hint="Adds the product to the New In list and count" />
