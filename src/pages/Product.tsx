@@ -18,6 +18,7 @@ import type { ProductDetail } from "../types";
 import { ProductCard } from "../components/ProductCard";
 import { Doodle } from "../components/Doodles";
 import { useCatalogVersion } from "../lib/catalog-store";
+import { colorAvailable, firstAvailableSelection, hasVariantStock, sizeAvailable, variantAvailable } from "../lib/variants";
 
 export function Product() {
   const { slug = "" } = useParams();
@@ -37,8 +38,9 @@ export function Product() {
     api<ProductDetail>(`/api/products/${slug}`)
       .then((data) => {
         setProduct(data);
-        setSize(data.sizes[0] ?? "");
-        setColor(data.colors[0] ?? "");
+        const selection = firstAvailableSelection(data);
+        setSize(selection.size);
+        setColor(selection.color);
       })
       .catch(() => setError(true));
   }, [slug, catalogVersion]);
@@ -47,6 +49,18 @@ export function Product() {
     () => (product ? discount(product.price, product.compareAtPrice) : null),
     [product],
   );
+
+  const available = useMemo(
+    () => (product ? variantAvailable(product, size, color) : 0),
+    [product, size, color],
+  );
+  const tracksVariants = product ? hasVariantStock(product) : false;
+  const maxQty = Math.max(1, Math.min(20, available));
+
+  useEffect(() => {
+    if (!product) return;
+    setQty((value) => Math.max(1, Math.min(value, maxQty)));
+  }, [product, maxQty]);
 
   if (error) {
     return (
@@ -176,19 +190,26 @@ export function Product() {
             <div className="mt-5">
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-mauve">Size</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {product.sizes.map((option) => (
-                  <button
-                    key={option}
-                    onClick={() => setSize(option)}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                      size === option
-                        ? "border-berry bg-berry text-white"
-                        : "border-line bg-white text-navy/70 hover:border-berry/40 hover:text-berry"
-                    }`}
-                  >
-                    {option}
-                  </button>
-                ))}
+                {product.sizes.map((option) => {
+                  const optionStock = tracksVariants ? sizeAvailable(product, option) : available;
+                  const soldOut = optionStock <= 0;
+                  return (
+                    <button
+                      key={option}
+                      onClick={() => !soldOut && setSize(option)}
+                      disabled={soldOut}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                        size === option
+                          ? "border-berry bg-berry text-white"
+                          : soldOut
+                            ? "cursor-not-allowed border-line bg-sand text-mauve/60 line-through"
+                            : "border-line bg-white text-navy/70 hover:border-berry/40 hover:text-berry"
+                      }`}
+                    >
+                      {option}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -197,19 +218,26 @@ export function Product() {
             <div className="mt-4">
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-mauve">Colour</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {product.colors.map((option) => (
-                  <button
-                    key={option}
-                    onClick={() => setColor(option)}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                      color === option
-                        ? "border-berry bg-blush text-berry"
-                        : "border-line bg-white text-navy/70 hover:border-berry/40 hover:text-berry"
-                    }`}
-                  >
-                    {option}
-                  </button>
-                ))}
+                {product.colors.map((option) => {
+                  const optionStock = tracksVariants ? colorAvailable(product, option) : available;
+                  const soldOut = optionStock <= 0;
+                  return (
+                    <button
+                      key={option}
+                      onClick={() => !soldOut && setColor(option)}
+                      disabled={soldOut}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                        color === option
+                          ? "border-berry bg-blush text-berry"
+                          : soldOut
+                            ? "cursor-not-allowed border-line bg-sand text-mauve/60 line-through"
+                            : "border-line bg-white text-navy/70 hover:border-berry/40 hover:text-berry"
+                      }`}
+                    >
+                      {option}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -220,15 +248,21 @@ export function Product() {
                 <Minus className="size-3.5" />
               </button>
               <span className="w-8 text-center text-sm font-semibold">{qty}</span>
-              <button onClick={() => setQty((value) => Math.min(20, value + 1))} className="p-2.5 text-[#16a34a]" aria-label="Increase">
+              <button
+                onClick={() => setQty((value) => Math.min(maxQty, value + 1))}
+                disabled={qty >= maxQty}
+                className="p-2.5 text-[#16a34a] disabled:cursor-not-allowed disabled:opacity-40"
+                aria-label="Increase"
+              >
                 <Plus className="size-3.5" />
               </button>
             </div>
             <button
               onClick={() => add(product, { size, color, qty })}
-              className="btn btn-primary flex-1 sm:flex-none sm:px-10"
+              disabled={available <= 0}
+              className="btn btn-primary flex-1 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-10"
             >
-              <ShoppingBag className="size-4" /> Add to cart
+              <ShoppingBag className="size-4" /> {available > 0 ? "Add to cart" : "Out of stock"}
             </button>
             <button
               onClick={() => toggleWish(product)}
@@ -240,6 +274,13 @@ export function Product() {
               <Heart className={`size-4 ${wished ? "fill-current" : ""}`} />
             </button>
           </div>
+          {tracksVariants ? (
+            <p className={`mt-2 text-[11px] font-semibold ${available > 0 ? "text-cerulean" : "text-berry"}`}>
+              {available > 0
+                ? `Only ${available} left in ${[color, size].filter(Boolean).join(" · ")}`
+                : "Out of stock for this colour and size."}
+            </p>
+          ) : null}
 
           <div className="mt-5 grid gap-2 rounded-2xl bg-blush p-4 text-[12px] text-navy/80">
             <p className="flex items-center gap-2">
@@ -249,7 +290,7 @@ export function Product() {
               <ShieldCheck className="size-4 text-[#16a34a]" /> 7-day easy replacement
             </p>
             <p className="flex items-center gap-2">
-              <BadgeCheck className="size-4 text-[#7c3aed]" /> {product.stock > 0 ? `${product.stock} in stock` : "Made to order"}
+              <BadgeCheck className="size-4 text-[#7c3aed]" /> {available > 0 ? `${available} in stock` : "Out of stock"}
             </p>
           </div>
 

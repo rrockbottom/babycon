@@ -72,9 +72,10 @@ export function ProductCard({ product }: { product: ProductCardType }) {
           <button
             type="button"
             onClick={() => add(product)}
-            className="mt-2.5 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-berry text-[11px] font-bold uppercase tracking-[0.1em] text-white transition hover:bg-plum"
+            disabled={product.stock <= 0}
+            className="mt-2.5 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-berry text-[11px] font-bold uppercase tracking-[0.1em] text-white transition hover:bg-plum disabled:cursor-not-allowed disabled:bg-mauve/50"
           >
-            <ShoppingBag className="size-3.5" /> Add to cart
+            <ShoppingBag className="size-3.5" /> {product.stock > 0 ? "Add to cart" : "Out of stock"}
           </button>
         </div>
       </div>

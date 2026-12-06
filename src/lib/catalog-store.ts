@@ -10,6 +10,7 @@ import type {
   Testimonial,
 } from "../types";
 import { adminAuthHeaders } from "./admin-session";
+import { syncVariantStock } from "./variants";
 
 export type CatalogProduct = {
   id: string;
@@ -21,6 +22,7 @@ export type CatalogProduct = {
   compareAtPrice: number | null;
   sku: string;
   stock: number;
+  variantStock?: Record<string, number>;
   category: { id: string; name: string; slug: string };
   collections: { name: string; slug: string }[];
   images: { url: string; altText: string }[];
@@ -200,12 +202,22 @@ export const defaultContact: ContactInfo = {
 };
 
 function normalizeProduct(product: CatalogProduct): CatalogProduct {
+  const sizes = Array.isArray(product.sizes) ? product.sizes : [];
+  const colors = Array.isArray(product.colors) ? product.colors : [];
+  const stockState = syncVariantStock({
+    stock: Number(product.stock) || 0,
+    sizes,
+    colors,
+    variantStock: product.variantStock,
+  });
   return {
     ...product,
     shortDescription: product.shortDescription ?? null,
     compareAtPrice: product.compareAtPrice ?? null,
-    sizes: Array.isArray(product.sizes) ? product.sizes : [],
-    colors: Array.isArray(product.colors) ? product.colors : [],
+    sizes,
+    colors,
+    variantStock: stockState.variantStock,
+    stock: stockState.stock,
     badges: Array.isArray(product.badges) ? product.badges : [],
     tags: Array.isArray(product.tags) ? product.tags : [],
     images: Array.isArray(product.images) ? product.images : [],
@@ -599,6 +611,15 @@ export async function loadCatalogWithSource(
 
 export async function loadCatalog(options: { fresh?: boolean } = {}): Promise<CatalogData> {
   return (await loadCatalogWithSource(options)).catalog;
+}
+
+/** Pulls the latest remote catalog (including stock after an order) and notifies the UI. */
+export async function refreshCatalog(): Promise<CatalogData | null> {
+  const remote = await loadRemoteCatalog(true);
+  if (!remote) return null;
+  const data = await adoptRemoteCatalog(remote, true);
+  emit();
+  return data;
 }
 
 function emit() {

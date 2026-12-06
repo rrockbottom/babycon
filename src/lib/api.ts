@@ -15,6 +15,8 @@ import type {
 } from "../types";
 import { loadCatalog, type CatalogData, type CatalogProduct } from "./catalog-store";
 import { currentUser } from "./auth-client";
+import { shippingFor } from "./commerce";
+import { variantAvailable } from "./variants";
 
 type LocalOrder = Order;
 
@@ -62,6 +64,7 @@ function toCard(product: CatalogProduct): ProductCard {
     compareAtPrice: product.compareAtPrice ?? null,
     shortDescription: product.shortDescription ?? null,
     stock: product.stock,
+    variantStock: product.variantStock,
     sizes: product.sizes ?? [],
     colors: product.colors ?? [],
     badges: product.badges ?? [],
@@ -248,15 +251,84 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
         customer: CheckoutCustomer;
         items: CheckoutItem[];
         paymentMethod?: string;
+        couponCode?: string | null;
       }>(init);
+
+      // Prefer the Worker so stock is reserved and decremented for every customer.
+      const rawBody = init?.body as string | undefined;
+      if (rawBody) {
+        try {
+          const response = await fetch("/api/orders", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: rawBody,
+          });
+          const type = response.headers.get("content-type") ?? "";
+          if (response.ok && type.includes("application/json")) {
+            const remote = (await response.json()) as LocalOrder;
+            if (remote?.id) {
+              writeStorage("babycon.orders", [
+                remote,
+                ...orders().filter((entry) => entry.id !== remote.id),
+              ]);
+              return remote as T;
+            }
+          }
+          if (response.status !== 404 && response.status !== 405 && response.status !== 501) {
+            const detail = type.includes("application/json")
+              ? await response.json().catch(() => null)
+              : null;
+            const message =
+              detail && typeof detail === "object" && "error" in detail
+                ? String((detail as { error: unknown }).error)
+                : `Order service responded with ${response.status}.`;
+            throw new Error(message);
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "";
+          if (message && !/failed to fetch|network|load failed|fetch failed/i.test(message)) throw error;
+          // Static preview / offline: keep the local fallback below working.
+        }
+      }
+
       const lines = (payload.items ?? [])
         .map((item) => ({ item, product: catalog.products.find((product) => product.id === item.productId) }))
         .filter((line): line is { item: CheckoutItem; product: CatalogProduct } =>
           Boolean(line.product),
         );
       if (lines.length === 0) fail("No valid products");
+      const requested = new Map<
+        string,
+        { product: CatalogProduct; size: string; color: string; quantity: number }
+      >();
+      for (const line of lines) {
+        const size = line.item.size ?? "";
+        const color = line.item.color ?? "";
+        const key = `${line.product.id}|||${size}|||${color}`;
+        const quantity = Math.max(1, Number(line.item.quantity) || 1);
+        const existing = requested.get(key);
+        if (existing) existing.quantity += quantity;
+        else requested.set(key, { product: line.product, size, color, quantity });
+      }
+      for (const entry of requested.values()) {
+        const available = variantAvailable(entry.product, entry.size, entry.color);
+        if (available < entry.quantity) {
+          fail(
+            available <= 0
+              ? `${entry.product.name} is out of stock for that colour and size.`
+              : `Only ${available} left of ${entry.product.name} for that colour and size.`,
+          );
+        }
+      }
       const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.item.quantity, 0);
-      const shipping = subtotal >= 999 ? 0 : 79;
+      const shipping = shippingFor(subtotal);
+      const coupon = catalog.coupon;
+      const couponCode = String(payload.couponCode ?? "").trim().toUpperCase();
+      const discount =
+        coupon && coupon.active && coupon.code && couponCode === coupon.code.trim().toUpperCase()
+          ? Math.min(Number(coupon.amount) || 0, subtotal)
+          : 0;
+      const total = Math.max(0, subtotal + shipping - discount);
       const paymentMethod = payload.paymentMethod ?? "COD";
       const items: OrderItem[] = lines.map(({ item, product }) => ({
         productId: product.id,
@@ -281,7 +353,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
           .join(", "),
         subtotal,
         shipping,
-        total: subtotal + shipping,
+        discount,
+        total,
         status: paymentMethod === "COD" ? "CONFIRMED" : "PENDING",
         paymentMethod,
         paymentStatus: paymentMethod === "COD" ? "PENDING" : "PAID",

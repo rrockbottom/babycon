@@ -16,8 +16,10 @@ import {
 import { api, money } from "../lib/api";
 import type { Banner, ContactInfo, HomeData, InstagramFeedItem } from "../types";
 import { ProductCard } from "../components/ProductCard";
+import { InstagramMedia } from "../components/InstagramMedia";
 import { Doodle } from "../components/Doodles";
 import { assetUrl } from "../lib/assets";
+import { isInstagramUrl } from "../lib/instagram";
 import { loadCatalog, useCatalogVersion, defaultAgeGroups } from "../lib/catalog-store";
 import { defaultContact, resolveContact } from "../lib/contact";
 
@@ -147,10 +149,13 @@ function embedUrl(rawUrl: string): string | null {
 
 function InstagramEmbed({ item }: { item: InstagramFeedItem }) {
   const src = embedUrl(item.url);
+  const instagram = isInstagramUrl(item.url);
   return (
     <figure className="shrink-0 w-[220px] sm:w-[260px] overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
       <div className="aspect-[9/16] w-full bg-blush">
-        {src ? (
+        {instagram ? (
+          <InstagramMedia url={item.url} caption={item.caption} className="size-full" aspectClassName="size-full" />
+        ) : src ? (
           <iframe
             src={src}
             title={item.caption || "Babycon Instagram video"}
@@ -160,15 +165,10 @@ function InstagramEmbed({ item }: { item: InstagramFeedItem }) {
             className="size-full"
           />
         ) : (
-          <a
-            href={item.url}
-            target="_blank"
-            rel="noreferrer"
-            className="flex size-full flex-col items-center justify-center gap-1 text-xs font-semibold text-berry"
-          >
+          <div className="flex size-full flex-col items-center justify-center gap-1 px-3 text-center text-xs font-semibold text-berry">
             <AtSign className="size-6" />
-            Open on Instagram
-          </a>
+            Video unavailable
+          </div>
         )}
       </div>
       {item.caption ? <figcaption className="p-2 text-[11px] text-mauve line-clamp-2">{item.caption}</figcaption> : null}

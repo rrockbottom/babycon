@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import type { Banner, Category, ContactInfo, InstagramFeedItem } from "../../types";
 import type { AgeGroup, CatalogData, TrashKind } from "../../lib/catalog-store";
+import { InstagramMedia } from "../../components/InstagramMedia";
+import { isInstagramUrl } from "../../lib/instagram";
 import { AdminField, ImageUploader, Panel, clone, uid, toEmbedUrl } from "./shared";
 import type { DisplayFn, UploadFn } from "./shared";
 
@@ -533,7 +535,9 @@ function InstagramCard({
       </div>
 
       <div className="mt-2 aspect-video overflow-hidden rounded-xl border border-line bg-white">
-        {src ? (
+        {isInstagramUrl(draft.url) ? (
+          <InstagramMedia url={draft.url} caption={draft.caption} aspectClassName="size-full" className="size-full" />
+        ) : src ? (
           <iframe src={src} title={draft.caption || "Instagram embed"} loading="lazy" allowFullScreen className="size-full" />
         ) : (
           <a href={draft.url} target="_blank" rel="noreferrer" className="flex size-full flex-col items-center justify-center gap-1 text-xs font-semibold text-berry">

@@ -8,6 +8,7 @@ export type ProductCard = {
   compareAtPrice: number | null;
   shortDescription: string | null;
   stock: number;
+  variantStock?: Record<string, number>;
   sizes: string[];
   colors: string[];
   badges: string[];
@@ -101,6 +102,7 @@ export type Order = {
   address?: string;
   subtotal: number;
   shipping: number;
+  discount?: number;
   total: number;
   status: string;
   paymentMethod: string;

@@ -15,6 +15,16 @@ import {
   X,
 } from "lucide-react";
 import type { CatalogData, CatalogProduct, TrashKind } from "../../lib/catalog-store";
+import {
+  buildVariantStock,
+  parseVariantKey,
+  spreadStock,
+  syncVariantStock,
+  variantCombos,
+  variantKey,
+  variantStockTotal,
+  zeroVariantStock,
+} from "../../lib/variants";
 import { AdminField, ImageUploader, NEW_IN_BADGE, Panel, Toggle, isNewIn, money, uid, uniqueSlug, withNewIn } from "./shared";
 import type { DisplayFn, UploadFn } from "./shared";
 
@@ -64,6 +74,7 @@ export function ProductsSection({
       compareAtPrice: null,
       sku: `BC-${Date.now().toString().slice(-4)}`,
       stock: 0,
+      variantStock: undefined,
       category: { id: category.id, name: category.name, slug: category.slug },
       collections: [],
       images: [],
@@ -91,6 +102,12 @@ export function ProductsSection({
     const compareAtPrice =
       product.compareAtPrice && product.compareAtPrice > product.price ? product.compareAtPrice : null;
     const badges = withNewIn(product.badges, isNewIn(product.badges));
+    const stockState = syncVariantStock({
+      stock: product.stock,
+      sizes: product.sizes,
+      colors: product.colors,
+      variantStock: product.variantStock,
+    });
     const slug = uniqueSlug(
       catalog.products.filter((item) => item.id !== product.id).map((item) => item.slug),
       product.slug || name,
@@ -104,6 +121,8 @@ export function ProductsSection({
       description: product.description?.trim() || shortDescription || name,
       compareAtPrice,
       badges,
+      variantStock: stockState.variantStock,
+      stock: stockState.stock,
       isFeatured: isNewIn(badges),
       images: product.images.map((image) => ({
         url: image.url,
@@ -131,12 +150,28 @@ export function ProductsSection({
   }
 
   function quickToggleStock(product: CatalogProduct) {
+    const inStock = product.stock > 0;
     update((draft) => {
-      draft.products = draft.products.map((item) =>
-        item.id === product.id ? { ...item, stock: item.stock > 0 ? 0 : 12 } : item,
-      );
+      draft.products = draft.products.map((item) => {
+        if (item.id !== product.id) return item;
+        if (inStock) {
+          return {
+            ...item,
+            variantStock: zeroVariantStock(item.variantStock),
+            stock: 0,
+          };
+        }
+        const variantStock = item.variantStock
+          ? spreadStock(12, item.sizes, item.colors)
+          : buildVariantStock(undefined, item.sizes, item.colors, 12);
+        return {
+          ...item,
+          variantStock,
+          stock: variantStock ? variantStockTotal(variantStock) : 12,
+        };
+      });
     });
-    notify(product.stock > 0 ? "Marked out of stock" : "Marked in stock");
+    notify(inStock ? "Marked out of stock" : "Marked in stock");
   }
 
   return (
@@ -280,8 +315,18 @@ function ProductEditor({
 }) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [imageUrl, setImageUrl] = useState("");
+  const [colourDraft, setColourDraft] = useState("");
+  const [fillCount, setFillCount] = useState("5");
   const [error, setError] = useState("");
-  const inStock = product.stock > 0;
+  const variants = buildVariantStock(
+    product.variantStock,
+    product.sizes,
+    product.colors,
+    product.stock,
+  );
+  const usesVariants = product.sizes.length > 0 || product.colors.length > 0;
+  const totalStock = variants ? variantStockTotal(variants) : product.stock;
+  const inStock = totalStock > 0;
   const newIn = isNewIn(product.badges);
   const ageLabels = catalog.ageGroups.map((group) => group.label);
 
@@ -299,6 +344,83 @@ function ProductEditor({
 
   function toggleSize(label: string) {
     set("sizes", product.sizes.includes(label) ? product.sizes.filter((size) => size !== label) : [...product.sizes, label]);
+  }
+
+  function toggleStock(value: boolean) {
+    if (usesVariants) {
+      const next = value
+        ? spreadStock(12, product.sizes, product.colors)
+        : zeroVariantStock(variants);
+      onChange({
+        ...product,
+        variantStock: next,
+        stock: next ? variantStockTotal(next) : 0,
+      });
+      return;
+    }
+    onChange({ ...product, stock: value ? Math.max(1, product.stock) : 0 });
+  }
+
+  function setVariant(size: string, color: string, value: number) {
+    const next = { ...(variants ?? {}) };
+    next[variantKey(size, color)] = Math.max(0, Math.floor(Number(value) || 0));
+    onChange({ ...product, variantStock: next, stock: variantStockTotal(next) });
+  }
+
+  function fillVariants(value: number) {
+    const count = Math.max(0, Math.floor(Number(value) || 0));
+    const next = Object.fromEntries(
+      variantCombos(product.sizes, product.colors).map((combo) => [combo.key, count]),
+    );
+    onChange({ ...product, variantStock: next, stock: variantStockTotal(next) });
+  }
+
+  function addColour() {
+    const value = colourDraft.trim();
+    if (!value) return;
+    if (!product.colors.some((color) => color.toLowerCase() === value.toLowerCase())) {
+      let variantStock = product.variantStock;
+      // Adding the first colour migrates the single "size-only" stock rows so
+      // existing quantities are not silently zeroed.
+      if (!product.colors.length && variantStock) {
+        const next: Record<string, number> = {};
+        for (const [key, count] of Object.entries(variantStock)) {
+          const { size } = parseVariantKey(key);
+          const target = variantKey(size, value);
+          next[target] = (next[target] ?? 0) + count;
+        }
+        variantStock = next;
+      }
+      onChange({
+        ...product,
+        colors: [...product.colors, value],
+        variantStock,
+        stock: variantStock ? variantStockTotal(variantStock) : product.stock,
+      });
+    }
+    setColourDraft("");
+  }
+
+  function removeColour(color: string) {
+    const colors = product.colors.filter((item) => item !== color);
+    let variantStock = product.variantStock;
+    // Removing the last colour folds the per-colour rows back into single
+    // size-only rows so the totals stay intact.
+    if (!colors.length && variantStock) {
+      const next: Record<string, number> = {};
+      for (const [key, count] of Object.entries(variantStock)) {
+        const { size } = parseVariantKey(key);
+        const target = variantKey(size, "");
+        next[target] = (next[target] ?? 0) + count;
+      }
+      variantStock = next;
+    }
+    onChange({
+      ...product,
+      colors,
+      variantStock,
+      stock: variantStock ? variantStockTotal(variantStock) : product.stock,
+    });
   }
 
   function toggleCollection(collection: { name: string; slug: string }) {
@@ -338,7 +460,7 @@ function ProductEditor({
   return (
     <Panel
       title={creating ? "Add product" : `Edit ${product.name || "product"}`}
-      subtitle="Name, stock, New in badge, sizes, pricing, collections, top selling, fabric, care, returns and images."
+      subtitle="Name, colour and size stock, New in badge, sizes, pricing, collections, top selling, fabric, care, returns and images."
       action={
         <button type="button" onClick={onCancel} className="flex size-8 items-center justify-center rounded-full border border-line text-mauve hover:bg-blush hover:text-berry" aria-label="Close editor">
           <X className="size-4" />
@@ -388,15 +510,68 @@ function ProductEditor({
 
           <div className="space-y-3">
             <div className="grid gap-2 sm:grid-cols-2">
-              <Toggle checked={inStock} onChange={(value) => set("stock", value ? Math.max(1, product.stock) : 0)} label={inStock ? "In stock" : "Out of stock"} hint="Controls the storefront availability badge" />
+              <Toggle checked={inStock} onChange={toggleStock} label={inStock ? "In stock" : "Out of stock"} hint="Driven by the colour and size counts below" />
               <Toggle checked={newIn} onChange={setBadges} label="New in badge" hint="Adds the product to the New In list and count" />
               <Toggle checked={Boolean(product.isTopSelling)} onChange={(value) => set("isTopSelling", value)} label="Top selling" hint="Shows this product in the top-selling row" />
             </div>
-            {inStock ? (
+
+            {usesVariants ? (
+              <div className="rounded-2xl border border-line bg-sand p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-navy/70">Stock by colour &amp; size</p>
+                    <p className="text-[10px] text-mauve">Each cell is the number of pieces ready to ship. When every cell reaches 0 the product is automatically out of stock on the storefront.</p>
+                  </div>
+                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${totalStock > 0 ? "bg-cerulean/10 text-cerulean" : "bg-berry/10 text-berry"}`}>
+                    {totalStock > 0 ? `${totalStock} total` : "Out of stock"}
+                  </span>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-semibold text-navy/70">Set every cell to</span>
+                  <input type="number" min={0} value={fillCount} onChange={(event) => setFillCount(event.target.value)} className="field h-8 w-20 text-center" />
+                  <button type="button" onClick={() => fillVariants(Number(fillCount) || 0)} className="btn btn-outline h-8 px-3 text-[10px]">Apply</button>
+                  <button type="button" onClick={() => fillVariants(0)} className="btn btn-outline h-8 px-3 text-[10px]">Clear all</button>
+                </div>
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full min-w-[380px] border-separate border-spacing-0 text-[11px]">
+                    <thead>
+                      <tr>
+                        <th className="sticky left-0 z-[1] bg-sand px-2 py-2 text-left font-bold uppercase tracking-wide text-mauve">Size / colour</th>
+                        {(product.colors.length ? product.colors : ["Stock"]).map((color) => (
+                          <th key={color} className="px-2 py-2 text-center font-bold uppercase tracking-wide text-mauve">{color}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(product.sizes.length ? product.sizes : ["One size"]).map((sizeLabel) => {
+                        const size = product.sizes.length ? sizeLabel : "";
+                        return (
+                          <tr key={sizeLabel}>
+                            <th className="sticky left-0 z-[1] bg-sand px-2 py-1.5 text-left font-semibold text-navy">{sizeLabel}</th>
+                            {(product.colors.length ? product.colors : [""]).map((color) => (
+                              <td key={`${size}-${color}`} className="px-1 py-1.5 text-center">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={variants?.[variantKey(size, color)] ?? 0}
+                                  onChange={(event) => setVariant(size, color, Number(event.target.value))}
+                                  className="field h-9 w-20 text-center"
+                                  aria-label={`${sizeLabel} ${color || "stock"}`}
+                                />
+                              </td>
+                            ))}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
               <AdminField label="Stock quantity">
-                <input type="number" min={1} value={product.stock} onChange={(event) => set("stock", Math.max(1, Number(event.target.value) || 1))} className="field h-10" />
+                <input type="number" min={0} value={product.stock} onChange={(event) => set("stock", Math.max(0, Number(event.target.value) || 0))} className="field h-10" />
               </AdminField>
-            ) : null}
+            )}
 
             <div className="rounded-2xl border border-line bg-sand p-3">
               <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-navy/70">Sizes (from Shop by age)</p>
@@ -420,6 +595,37 @@ function ProductEditor({
                   );
                 })}
                 {!ageLabels.length ? <p className="text-[10px] text-mauve">Add age circles first to create a size checklist.</p> : null}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-line bg-sand p-3">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-navy/70">Colours</p>
+              <p className="text-[10px] text-mauve">Add every colour that has its own stock count. Leave empty for a single stock row.</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {product.colors.map((color) => (
+                  <span key={color} className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-navy">
+                    {color}
+                    <button type="button" onClick={() => removeColour(color)} aria-label={`Remove ${color}`} className="text-mauve hover:text-berry">
+                      <X className="size-3" />
+                    </button>
+                  </span>
+                ))}
+                {!product.colors.length ? <span className="text-[10px] text-mauve">No colours yet — the product uses one stock row.</span> : null}
+              </div>
+              <div className="mt-2 flex gap-2">
+                <input
+                  value={colourDraft}
+                  onChange={(event) => setColourDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      addColour();
+                    }
+                  }}
+                  placeholder="Red, Blue, Mint…"
+                  className="field h-9 flex-1"
+                />
+                <button type="button" onClick={addColour} className="btn btn-outline h-9 px-3 text-[10px]">Add</button>
               </div>
             </div>
 
@@ -481,9 +687,6 @@ function ProductEditor({
           <div className="grid gap-3 rounded-2xl border border-line bg-sand p-3 sm:grid-cols-3">
             <AdminField label="Tags (comma separated)">
               <input value={(product.tags ?? []).join(", ")} onChange={(event) => set("tags", event.target.value.split(",").map((item) => item.trim()).filter(Boolean))} className="field h-9" />
-            </AdminField>
-            <AdminField label="Colours (comma separated)">
-              <input value={product.colors.join(", ")} onChange={(event) => set("colors", event.target.value.split(",").map((item) => item.trim()).filter(Boolean))} className="field h-9" />
             </AdminField>
             <AdminField label="Slug">
               <input value={product.slug} onChange={(event) => set("slug", event.target.value)} className="field h-9" placeholder={uniqueSlug([], product.name || "product", "product")} />

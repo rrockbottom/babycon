@@ -32,6 +32,12 @@ import { OrdersSection } from "./admin/OrdersSection";
 import { TrashSection } from "./admin/TrashSection";
 import { readOrders, writeOrders } from "./admin/shared";
 import { adminAuthHeaders, adminSessionValid, clearAdminToken } from "../lib/admin-session";
+import { fetchServerOrders, mergeServerOrders, saveServerOrder } from "../lib/orders-server";
+import {
+  decrementVariantStock,
+  incrementVariantStock,
+  variantStockTotal,
+} from "../lib/variants";
 import { assetUrl } from "../lib/assets";
 import {
   TRASH_TTL_MS,
@@ -156,6 +162,14 @@ function AdminConsole({
         if (!cancelled) setToast("Live catalog unavailable. Reload before making changes.");
       });
     setOrders(readOrders());
+    void fetchServerOrders()
+      .then((server) => {
+        if (cancelled || !server) return;
+        const merged = mergeServerOrders(readOrders(), server);
+        writeOrders(merged);
+        setOrders(merged);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -185,6 +199,19 @@ function AdminConsole({
 
   function notify(message: string) {
     setToast(message);
+  }
+
+  async function refreshOrders() {
+    const server = await fetchServerOrders();
+    if (!server) {
+      setOrders(readOrders());
+      notify("Server unavailable — showing orders saved in this browser");
+      return;
+    }
+    const merged = mergeServerOrders(readOrders(), server);
+    writeOrders(merged);
+    setOrders(merged);
+    notify("Orders refreshed from the server");
   }
 
   function commit(next: CatalogData) {
@@ -260,6 +287,7 @@ function AdminConsole({
         const next = [order, ...current];
         writeOrders(next);
         setOrders(next);
+        void saveServerOrder(order);
       }
       update((draft) => {
         draft.trash = (draft.trash ?? []).filter((entry) => entry.id !== id);
@@ -327,6 +355,47 @@ function AdminConsole({
     });
   }
 
+  /**
+   * Cancelling an order puts its pieces back into stock; un-cancelling takes
+   * them out again. Variant maps are adjusted per line, plain stock otherwise.
+   */
+  function changeOrderStock(order: Order, direction: 1 | -1) {
+    const items = order.items ?? [];
+    if (!items.length) return;
+    update((draft) => {
+      draft.products = draft.products.map((product) => {
+        const lines = items.filter((item) => item.productId === product.id);
+        if (!lines.length) return product;
+        let variantStock = product.variantStock;
+        let stock = Math.max(0, Number(product.stock) || 0);
+        for (const line of lines) {
+          const quantity = Math.max(0, Math.floor(Number(line.quantity) || 0));
+          if (!quantity) continue;
+          const size = line.size ?? "";
+          const color = line.color ?? "";
+          if (variantStock) {
+            variantStock =
+              direction > 0
+                ? incrementVariantStock(variantStock, size, color, quantity)
+                : decrementVariantStock(variantStock, size, color, quantity);
+          } else {
+            stock = direction > 0 ? stock + quantity : Math.max(0, stock - quantity);
+          }
+        }
+        return {
+          ...product,
+          variantStock,
+          stock: variantStock ? variantStockTotal(variantStock) : stock,
+        };
+      });
+    });
+  }
+
+  function handleOrderStatusChange(order: Order, from: string, to: string) {
+    if (to === "CANCELLED" && from !== "CANCELLED") changeOrderStock(order, 1);
+    else if (from === "CANCELLED" && to !== "CANCELLED") changeOrderStock(order, -1);
+  }
+
   async function upload(file: File): Promise<string> {
     const ref = await uploadMedia(file);
     setPreviews((current) => ({ ...current, [ref]: URL.createObjectURL(file) }));
@@ -356,7 +425,7 @@ function AdminConsole({
       case "instagram":
         return <InstagramSection catalog={catalog} update={update} onDelete={deleteEntity} notify={notify} />;
       case "orders":
-        return <OrdersSection orders={orders} setOrders={setOrders} notify={notify} trashOrder={trashOrder} />;
+        return <OrdersSection orders={orders} setOrders={setOrders} notify={notify} trashOrder={trashOrder} onRefresh={refreshOrders} onStatusChange={handleOrderStatusChange} />;
       case "contact":
         return <ContactSection catalog={catalog} update={update} notify={notify} />;
       case "profile":

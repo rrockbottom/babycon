@@ -2,7 +2,9 @@
 import { Link } from "react-router-dom";
 import { Package, Search, Truck, CheckCircle2, Clock, MapPin } from "lucide-react";
 import { money } from "../lib/api";
+import { mergeOrders } from "../lib/orders-server";
 import { readOrders } from "./admin/shared";
+import type { Order } from "../types";
 
 const steps = ["PENDING", "CONFIRMED", "PACKED", "SHIPPED", "DELIVERED"];
 
@@ -11,10 +13,41 @@ function statusIndex(status: string) {
   return idx >= 0 ? idx : 0;
 }
 
+async function lookupOrders(query: string): Promise<Order[]> {
+  try {
+    const response = await fetch("/api/track-order", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query }),
+    });
+    if (!response.ok) return [];
+    const data = (await response.json().catch(() => null)) as { orders?: unknown } | null;
+    const list = data && Array.isArray(data.orders) ? data.orders : [];
+    return list.filter(
+      (order): order is Order =>
+        Boolean(order) && typeof order === "object" && typeof (order as Order).id === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
 export function TrackOrder() {
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
-  const orders = readOrders();
+  const [orders, setOrders] = useState<Order[]>(() => readOrders());
+  const [searching, setSearching] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const value = query.trim();
+    setSubmitted(query);
+    if (!value) return;
+    setSearching(true);
+    const remote = await lookupOrders(value);
+    setOrders(mergeOrders(readOrders(), remote));
+    setSearching(false);
+  }
 
   const found = useMemo(() => {
     const q = submitted.trim().toLowerCase();
@@ -50,10 +83,7 @@ export function TrackOrder() {
 
         <form
           className="mt-6 flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSubmitted(query);
-          }}
+          onSubmit={submit}
         >
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-mauve" />
@@ -64,10 +94,12 @@ export function TrackOrder() {
               className="field h-11 w-full pl-10"
             />
           </div>
-          <button type="submit" className="btn btn-primary h-11 px-5">Track</button>
+          <button type="submit" disabled={searching} className="btn btn-primary h-11 px-5 disabled:opacity-60">
+            {searching ? "Tracking…" : "Track"}
+          </button>
         </form>
 
-        {submitted && list.length === 0 ? (
+        {submitted && !searching && list.length === 0 ? (
           <div className="mt-8 rounded-2xl border border-line bg-white p-6 text-center">
             <Package className="mx-auto size-8 text-mauve" />
             <p className="mt-3 text-sm font-semibold text-navy">No order found</p>

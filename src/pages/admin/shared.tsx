@@ -123,7 +123,7 @@ function buildReceiptHtml(order: Order, autoPrint = false) {
   const rows = items
     .map(
       (item) => `<tr>
-        <td>${escapeHtml(item.name)}${item.size ? ` <span class="muted">(${escapeHtml(item.size)})</span>` : ""}</td>
+        <td>${escapeHtml(item.name)}${item.size ? ` <span class="muted">(${escapeHtml(item.size)})</span>` : ""}${item.color ? ` <span class="muted">${escapeHtml(item.color)}</span>` : ""}</td>
         <td class="num">${item.quantity}</td>
         <td class="num">${money.format(item.price)}</td>
         <td class="num">${money.format(item.price * item.quantity)}</td>
@@ -158,7 +158,12 @@ function buildReceiptHtml(order: Order, autoPrint = false) {
   </div>
   <table><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th></tr></thead>
   <tbody>${rows || `<tr><td colspan="4" class="muted">No line items stored for this order.</td></tr>`}</tbody></table>
-  <div class="total"><span>Total paid</span><span>${money.format(Number(order.total) || 0)}</span></div>
+  <div class="total"><span>${order.paymentStatus === "PAID" ? "Total paid" : "Total"}</span><span>${money.format(Number(order.total) || 0)}</span></div>
+  <div style="margin-top:8px;font-size:11px;color:#6b7280;display:flex;justify-content:space-between;gap:12px">
+    <span>Subtotal ${money.format(Number(order.subtotal) || 0)}</span>
+    <span>Shipping ${Number(order.shipping) === 0 ? "Free" : money.format(Number(order.shipping) || 0)}</span>
+    ${Number(order.discount) > 0 ? `<span>Discount −${money.format(Number(order.discount))}</span>` : ""}
+  </div>
   <p class="foot">Thank you for shopping with Babycon &bull; babycon.clothing@gmail.com</p>
 </div>${autoPrint ? "<script>window.print()</script>" : ""}</body></html>`;
 }

@@ -50,3 +50,4 @@ next-env.d.ts
 # local build/dev artifacts
 .open-next/
 dev-server.log
+dist-cf/

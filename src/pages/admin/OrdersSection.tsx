@@ -13,6 +13,7 @@ import {
   User,
 } from "lucide-react";
 import type { Order } from "../../types";
+import { deleteServerOrder, saveServerOrder } from "../../lib/orders-server";
 import { Panel, downloadReceipt, formatDate, money, printReceipt, writeOrders } from "./shared";
 
 const statuses = ["PENDING", "CONFIRMED", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED"];
@@ -23,11 +24,15 @@ export function OrdersSection({
   setOrders,
   notify,
   trashOrder,
+  onRefresh,
+  onStatusChange,
 }: {
   orders: Order[];
   setOrders: (orders: Order[]) => void;
   notify: (message: string) => void;
   trashOrder: (order: Order) => void;
+  onRefresh: () => void | Promise<void>;
+  onStatusChange: (order: Order, from: string, to: string) => void;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -37,10 +42,20 @@ export function OrdersSection({
   const pending = orders.length - paid;
 
   function patch(id: string, changes: Partial<Order>) {
+    const previous = orders.find((order) => order.id === id);
     const next = orders.map((order) => (order.id === id ? { ...order, ...changes } : order));
     writeOrders(next);
     setOrders(next);
+    if (previous && changes.status && changes.status !== previous.status) {
+      onStatusChange(previous, previous.status, changes.status);
+    }
     notify("Order updated");
+    const updated = next.find((order) => order.id === id);
+    if (updated) {
+      void saveServerOrder(updated).then((ok) => {
+        if (!ok) notify("Order updated here — server sync failed");
+      });
+    }
   }
 
   function deleteOrder(order: Order) {
@@ -54,6 +69,9 @@ export function OrdersSection({
     trashOrder(order);
     setConfirmId(null);
     notify(`Order ${order.number} moved to Recently deleted`);
+    void deleteServerOrder(order.id).then((ok) => {
+      if (!ok) notify(`Order ${order.number} removed here — server delete failed`);
+    });
   }
 
   return (
@@ -81,10 +99,7 @@ export function OrdersSection({
         action={
           <button
             type="button"
-            onClick={() => {
-              setOrders([...orders]);
-              notify("Order list refreshed");
-            }}
+            onClick={() => void onRefresh()}
             className="btn btn-outline h-9 px-4 text-[11px]"
           >
             <RefreshCw className="size-3.5" /> Refresh
@@ -195,6 +210,9 @@ export function OrdersSection({
                         <div className="flex gap-4 text-mauve">
                           <span>Subtotal <strong className="text-navy">{money.format(order.subtotal)}</strong></span>
                           <span>Shipping <strong className="text-navy">{money.format(order.shipping)}</strong></span>
+                          {Number(order.discount) > 0 ? (
+                            <span>Discount <strong className="text-cerulean">−{money.format(Number(order.discount))}</strong></span>
+                          ) : null}
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="text-mauve">Total</span>

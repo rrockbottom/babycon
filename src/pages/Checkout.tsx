@@ -3,7 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Lock, Tag } from "lucide-react";
 import { api, money } from "../lib/api";
 import { useShop } from "../store/shop";
-import { loadCatalog } from "../lib/catalog-store";
+import { loadCatalog, refreshCatalog } from "../lib/catalog-store";
+import { shippingFor } from "../lib/commerce";
 import { readOrders, writeOrders } from "./admin/shared";
 import type { Order } from "../types";
 
@@ -14,6 +15,8 @@ type OrderResult = {
   shipping: number;
   total: number;
   status: string;
+  paymentStatus?: Order["paymentStatus"];
+  discount?: number;
   mock?: boolean;
 };
 
@@ -59,7 +62,7 @@ export function Checkout() {
     }).catch(() => undefined);
   }, []);
 
-  const shipping = subtotal >= 999 || subtotal === 0 ? 0 : 79;
+  const shipping = shippingFor(subtotal);
   const discount = couponApplied ? Math.min(couponApplied.amount, subtotal) : 0;
   const total = Math.max(0, subtotal + shipping - discount);
 
@@ -96,28 +99,21 @@ export function Checkout() {
         }
       }
       setStep("Placing your order...");
-      let order: OrderResult;
-      try {
-        order = await api<OrderResult>("/api/orders", {
-          method: "POST",
-          body: JSON.stringify({
-            customer: form,
-            paymentMethod: payment,
-            couponCode: couponApplied?.code ?? null,
-            discount,
-            items: cart.map((item) => ({
-              productId: item.productId,
-              quantity: item.qty,
-              size: item.size,
-              color: item.color,
-            })),
-          }),
-        });
-      } catch {
-        // fallback: local order (keeps admin/track-order working)
-        const num = `BC${Date.now().toString().slice(-8)}`;
-        order = { id: `ord_${Date.now()}`, number: num, subtotal, shipping, total, status: "PENDING", mock: true };
-      }
+      const order = await api<OrderResult>("/api/orders", {
+        method: "POST",
+        body: JSON.stringify({
+          customer: form,
+          paymentMethod: payment,
+          couponCode: couponApplied?.code ?? null,
+          discount,
+          items: cart.map((item) => ({
+            productId: item.productId,
+            quantity: item.qty,
+            size: item.size,
+            color: item.color,
+          })),
+        }),
+      });
 
       // Persist locally so admin + track order can see it
       const localOrder: Order = {
@@ -128,12 +124,13 @@ export function Checkout() {
         customerName: form.name,
         phone: form.phone,
         address: [form.address1, form.address2, form.city, form.state, form.pincode].filter(Boolean).join(", "),
-        subtotal,
-        shipping,
-        total,
+        subtotal: Number(order.subtotal ?? subtotal),
+        shipping: Number(order.shipping ?? shipping),
+        discount: Number(order.discount ?? discount),
+        total: Number(order.total ?? total),
         status: order.status || "PENDING",
         paymentMethod: payment,
-        paymentStatus: "PENDING",
+        paymentStatus: order.paymentStatus ?? (payment === "COD" ? "PENDING" : "PAID"),
         receiptNumber: `RCPT-${order.number}`,
         items: cart.map((item) => ({
           productId: item.productId,
@@ -154,7 +151,8 @@ export function Checkout() {
 
       placed.current = true;
       clear();
-      navigate("/checkout/success", { state: { order: { ...order, total }, email: form.email, discount } });
+      void refreshCatalog().catch(() => undefined);
+      navigate("/checkout/success", { state: { order: { ...order, total: localOrder.total }, email: form.email, discount } });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Something went wrong. Please try again.");
       setStep("");

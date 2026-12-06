@@ -5,6 +5,14 @@
 // - Reports configuration/connectivity through /api/health
 
 import { neon } from "@neondatabase/serverless";
+import { shippingFor } from "./src/lib/commerce";
+import {
+  decrementVariantStock,
+  normalizeVariantStock,
+  syncVariantStock,
+  variantAvailable,
+  variantStockTotal,
+} from "./src/lib/variants";
 
 interface Env {
   ASSETS: Fetcher;
@@ -85,6 +93,13 @@ async function ensureSchema(sql: Sql) {
           image text NOT NULL DEFAULT '',
           password_hash text NOT NULL DEFAULT '',
           updated_at timestamptz NOT NULL DEFAULT now()
+        )
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS "OrderDocument" (
+          id text PRIMARY KEY,
+          data jsonb NOT NULL,
+          created_at timestamptz NOT NULL DEFAULT now()
         )
       `;
     })().catch((error) => {
@@ -529,6 +544,482 @@ async function handleAdminPassword(request: Request, env: Env) {
   return json({ ok: true });
 }
 
+type WorkerProduct = {
+  id?: string;
+  name?: string;
+  slug?: string;
+  price?: number;
+  stock?: number;
+  soldCount?: number;
+  sizes?: string[];
+  colors?: string[];
+  variantStock?: Record<string, number> | null;
+  images?: { url?: string }[];
+  [key: string]: unknown;
+};
+
+type WorkerCatalog = {
+  products?: WorkerProduct[];
+  coupon?: { code?: string; amount?: number; active?: boolean } | null;
+  [key: string]: unknown;
+};
+
+/**
+ * Mirrors the storefront normalisation so legacy products without a variant
+ * map get a stable per-colour/size breakdown before stock is validated or
+ * decremented. Without this the Worker would treat the whole product as one
+ * shared stock pool while the shop shows per-variant availability.
+ */
+function normalizeWorkerCatalog(catalog: WorkerCatalog): WorkerCatalog {
+  if (!Array.isArray(catalog.products)) return catalog;
+  catalog.products = catalog.products.map((product) => {
+    const state = syncVariantStock({
+      stock: Number(product.stock) || 0,
+      sizes: Array.isArray(product.sizes) ? product.sizes : [],
+      colors: Array.isArray(product.colors) ? product.colors : [],
+      variantStock: product.variantStock,
+    });
+    return { ...product, variantStock: state.variantStock, stock: state.stock };
+  });
+  return catalog;
+}
+
+async function readCatalogDocument(sql: Sql) {
+  await ensureSchema(sql);
+  const rows = (await sql`
+    SELECT data FROM "CatalogDocument" WHERE id = ${CATALOG_ID} LIMIT 1
+  `) as { data: unknown }[];
+  return rows[0]?.data ?? null;
+}
+
+async function saveCatalogDocument(sql: Sql, catalog: unknown) {
+  const rows = (await sql`
+    INSERT INTO "CatalogDocument" (id, data, updated_at)
+    VALUES (${CATALOG_ID}, ${JSON.stringify(catalog)}::jsonb, now())
+    ON CONFLICT (id) DO UPDATE
+      SET data = EXCLUDED.data, updated_at = now()
+    RETURNING updated_at
+  `) as { updated_at: string }[];
+  return rows[0]?.updated_at ?? null;
+}
+
+type OrderLineInput = {
+  productId?: unknown;
+  quantity?: unknown;
+  size?: unknown;
+  color?: unknown;
+};
+
+async function handleCreateOrder(request: Request, env: Env) {
+  if (request.method !== "POST") {
+    return json({ error: "Method not allowed" }, 405, { allow: "POST" });
+  }
+
+  const sql = getSql(env);
+  if (!sql) return json({ error: "Ordering is not available right now." }, 503);
+
+  let payload: {
+    customer?: Record<string, unknown>;
+    items?: OrderLineInput[];
+    paymentMethod?: unknown;
+    couponCode?: unknown;
+  };
+  try {
+    payload = (await request.json()) as typeof payload;
+  } catch {
+    return json({ error: "Invalid order details." }, 400);
+  }
+
+  const requestedItems = Array.isArray(payload.items) ? payload.items : [];
+  if (!requestedItems.length) return json({ error: "Your bag is empty." }, 400);
+
+  try {
+    const stored = (await readCatalogDocument(sql)) as WorkerCatalog | null;
+    if (!stored || !Array.isArray(stored.products)) {
+      return json({ error: "The live catalog is unavailable. Please try again." }, 503);
+    }
+    const catalog = normalizeWorkerCatalog(stored);
+
+    const lines: { product: WorkerProduct; quantity: number; size: string; color: string }[] = [];
+    const shortages: {
+      productId: string;
+      name: string;
+      size: string;
+      color: string;
+      available: number;
+      requested: number;
+    }[] = [];
+
+    for (const raw of requestedItems) {
+      const product = catalog.products.find((entry) => entry.id === raw.productId);
+      if (!product) continue;
+      const quantity = Math.max(1, Math.floor(Number(raw.quantity) || 1));
+      const size = typeof raw.size === "string" ? raw.size : "";
+      const color = typeof raw.color === "string" ? raw.color : "";
+      lines.push({ product, quantity, size, color });
+    }
+
+    // Validate the total requested for each colour/size, not each bag line,
+    // so two lines of the same variant can never oversell the stock.
+    const grouped = new Map<
+      string,
+      { product: WorkerProduct; quantity: number; size: string; color: string }
+    >();
+    for (const line of lines) {
+      const key = `${line.product.id}|||${line.size}|||${line.color}`;
+      const existing = grouped.get(key);
+      if (existing) existing.quantity += line.quantity;
+      else grouped.set(key, { ...line });
+    }
+
+    for (const group of grouped.values()) {
+      const available = variantAvailable(
+        {
+          stock: Number(group.product.stock) || 0,
+          sizes: Array.isArray(group.product.sizes) ? group.product.sizes : [],
+          colors: Array.isArray(group.product.colors) ? group.product.colors : [],
+          variantStock: group.product.variantStock,
+        },
+        group.size,
+        group.color,
+      );
+      if (available < group.quantity) {
+        shortages.push({
+          productId: String(group.product.id ?? ""),
+          name: String(group.product.name ?? "Item"),
+          size: group.size,
+          color: group.color,
+          available,
+          requested: group.quantity,
+        });
+      }
+    }
+
+    if (!lines.length) return json({ error: "No valid products in the bag." }, 400);
+    if (shortages.length) {
+      return json(
+        {
+          error: "Some pieces just sold out. Please update your bag and try again.",
+          shortages,
+        },
+        409,
+      );
+    }
+
+    for (const line of lines) {
+      const product = line.product;
+      const variantStock = normalizeVariantStock(product.variantStock);
+      if (variantStock) {
+        const next = decrementVariantStock(variantStock, line.size, line.color, line.quantity);
+        product.variantStock = next;
+        product.stock = variantStockTotal(next);
+      } else {
+        product.stock = Math.max(0, (Number(product.stock) || 0) - line.quantity);
+      }
+      product.soldCount = (Number(product.soldCount) || 0) + line.quantity;
+    }
+
+    const subtotal = lines.reduce(
+      (sum, line) => sum + (Number(line.product.price) || 0) * line.quantity,
+      0,
+    );
+    const shipping = shippingFor(subtotal);
+    const coupon = catalog.coupon;
+    const couponCode =
+      typeof payload.couponCode === "string" ? payload.couponCode.trim().toUpperCase() : "";
+    const discount =
+      coupon &&
+      coupon.active &&
+      coupon.code &&
+      couponCode === String(coupon.code).trim().toUpperCase()
+        ? Math.min(Number(coupon.amount) || 0, subtotal)
+        : 0;
+    const total = Math.max(0, subtotal + shipping - discount);
+    const paymentMethod = payload.paymentMethod === "RAZORPAY" ? "RAZORPAY" : "COD";
+    const customer = payload.customer ?? {};
+    const now = new Date();
+    const stamp = String(now.getTime()).slice(-6);
+    const order = {
+      id: `ord_${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`,
+      number: `BC-${now.getFullYear()}-${stamp}`,
+      userId: null,
+      email: typeof customer.email === "string" ? customer.email : "",
+      customerName: typeof customer.name === "string" ? customer.name : "",
+      phone: typeof customer.phone === "string" ? customer.phone : "",
+      address: [customer.address1, customer.address2, customer.city, customer.state, customer.pincode]
+        .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+        .join(", "),
+      subtotal,
+      shipping,
+      discount,
+      total,
+      status: paymentMethod === "COD" ? "CONFIRMED" : "PENDING",
+      paymentMethod,
+      paymentStatus: paymentMethod === "COD" ? "PENDING" : "PAID",
+      receiptNumber: `RCPT-${now.getFullYear()}-${stamp}`,
+      items: lines.map((line) => ({
+        productId: line.product.id,
+        name: line.product.name,
+        slug: line.product.slug,
+        price: Number(line.product.price) || 0,
+        quantity: line.quantity,
+        size: line.size,
+        color: line.color,
+        image: Array.isArray(line.product.images) ? line.product.images[0]?.url ?? null : null,
+      })),
+      createdAt: now.toISOString(),
+    };
+
+    // Stock decrement and order insert commit together so a failed insert can
+    // never leave the catalog with pieces removed but no order recorded.
+    await sql.transaction([
+      sql`
+        INSERT INTO "CatalogDocument" (id, data, updated_at)
+        VALUES (${CATALOG_ID}, ${JSON.stringify(catalog)}::jsonb, now())
+        ON CONFLICT (id) DO UPDATE
+          SET data = EXCLUDED.data, updated_at = now()
+      `,
+      sql`
+        INSERT INTO "OrderDocument" (id, data)
+        VALUES (${order.id}, ${JSON.stringify(order)}::jsonb)
+      `,
+    ]);
+    await caches.default.delete(catalogCacheKey(request));
+    return json(order, 201);
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : String(error) }, 500);
+  }
+}
+
+const INSTAGRAM_CRAWLER_UA =
+  "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
+
+function instagramTarget(rawUrl: string) {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.replace(/^www\./i, "").toLowerCase();
+    if (host !== "instagram.com") return null;
+    const match = parsed.pathname.match(/\/(reel|p|tv)\/([^/?#]+)/);
+    if (!match) return null;
+    return {
+      type: match[1],
+      id: match[2],
+      url: `https://www.instagram.com/${match[1]}/${match[2]}/`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function decodeInstagramValue(value: string) {
+  return value
+    .replace(/\\u002F/gi, "/")
+    .replace(/\\u0026/gi, "&")
+    .replace(/\\u003D/gi, "=")
+    .replace(/\\u00253D/gi, "%3D")
+    .replace(/\\\//g, "/")
+    .replace(/&amp;/g, "&");
+}
+
+function extractInstagramVideo(html: string, shortcode: string) {
+  const marker = '"video_versions":[';
+  const pattern = /"video_versions":\[\{[^\}]*?"url":"([^"]+)"/;
+  let index = html.indexOf(marker);
+  let fallback: string | null = null;
+  while (index >= 0) {
+    const slice = html.slice(index);
+    const match = slice.match(pattern);
+    if (match) {
+      const url = decodeInstagramValue(match[1]);
+      if (!fallback) fallback = url;
+      // Prefer the media block that mentions the reel/post we were asked for.
+      const context = html.slice(Math.max(0, index - 12_000), index + 4_000);
+      if (
+        context.includes(`"shortcode":"${shortcode}"`) ||
+        context.includes(`"code":"${shortcode}"`)
+      ) {
+        return url;
+      }
+    }
+    index = html.indexOf(marker, index + marker.length);
+  }
+  return fallback;
+}
+
+async function resolveInstagramMedia(rawUrl: string) {
+  const target = instagramTarget(rawUrl);
+  if (!target) return null;
+  const response = await fetch(target.url, {
+    headers: {
+      "user-agent": INSTAGRAM_CRAWLER_UA,
+      "accept-language": "en-US,en;q=0.9",
+      accept: "text/html,application/xhtml+xml",
+    },
+    redirect: "follow",
+  });
+  if (!response.ok) return null;
+  const html = await response.text();
+  const video = extractInstagramVideo(html, target.id);
+  const poster = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i);
+  return {
+    videoUrl: video,
+    poster: poster ? decodeInstagramValue(poster[1]) : null,
+  };
+}
+
+async function handleInstagram(request: Request, env: Env, ctx: ExecutionContext) {
+  const url = new URL(request.url);
+  const raw = url.searchParams.get("url") ?? "";
+  if (!instagramTarget(raw)) {
+    return json({ error: "Paste a valid Instagram reel or post URL." }, 400);
+  }
+
+  const cache = caches.default;
+  const cacheKey = new Request(
+    `${url.origin}/api/instagram?url=${encodeURIComponent(raw.trim())}`,
+    { method: "GET" },
+  );
+  let media: { videoUrl: string | null; poster: string | null } | null = null;
+  const hit = await cache.match(cacheKey);
+  if (hit) {
+    media = (await hit.json()) as { videoUrl: string | null; poster: string | null };
+  } else {
+    try {
+      media = await resolveInstagramMedia(raw);
+    } catch {
+      media = null;
+    }
+    if (media) {
+      const response = json(media, 200, { "cache-control": "public, max-age=300, s-maxage=1800" });
+      ctx.waitUntil(cache.put(cacheKey, response.clone()));
+    }
+  }
+
+  if (!media) return json({ error: "Could not read that Instagram video." }, 502);
+
+  if (url.searchParams.get("stream") === "1") {
+    if (!media.videoUrl) return json({ error: "That Instagram post has no video." }, 404);
+    const range = request.headers.get("range");
+    const video = await fetch(media.videoUrl, {
+      headers: {
+        "user-agent": INSTAGRAM_CRAWLER_UA,
+        referer: "https://www.instagram.com/",
+        ...(range ? { range } : {}),
+      },
+    });
+    if (!video.ok && video.status !== 206) {
+      return json({ error: "Could not load the Instagram video." }, 502);
+    }
+    const headers = new Headers();
+    headers.set("content-type", video.headers.get("content-type") || "video/mp4");
+    headers.set("cache-control", "public, max-age=3600");
+    headers.set("accept-ranges", "bytes");
+    for (const key of ["content-length", "content-range"]) {
+      const value = video.headers.get(key);
+      if (value) headers.set(key, value);
+    }
+    return new Response(video.body, { status: video.status, headers });
+  }
+
+  return json(media);
+}
+
+async function handleTrackOrder(request: Request, env: Env) {
+  if (request.method !== "POST") {
+    return json({ error: "Method not allowed" }, 405, { allow: "POST" });
+  }
+  const sql = getSql(env);
+  if (!sql) return json({ orders: [] });
+  let payload: { query?: unknown };
+  try {
+    payload = (await request.json()) as typeof payload;
+  } catch {
+    return json({ error: "Invalid request." }, 400);
+  }
+  const query = typeof payload.query === "string" ? payload.query.trim() : "";
+  if (!query) return json({ orders: [] });
+  try {
+    await ensureSchema(sql);
+    const rows = (await sql`
+      SELECT data FROM "OrderDocument"
+      WHERE lower(data->>'number') = lower(${query})
+         OR lower(data->>'id') = lower(${query})
+         OR lower(data->>'email') = lower(${query})
+         OR regexp_replace(coalesce(data->>'phone', ''), '\\s', '', 'g') =
+            regexp_replace(${query}, '\\s', '', 'g')
+      ORDER BY created_at DESC
+      LIMIT 10
+    `) as { data: unknown }[];
+    return json({ orders: rows.map((row) => row.data) });
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : String(error) }, 500);
+  }
+}
+
+async function handleAdminOrders(request: Request, env: Env) {
+  if (!(await isAuthorized(request, env))) return json({ error: "Unauthorized" }, 401);
+  const sql = getSql(env);
+  if (!sql) return json({ orders: [] });
+  try {
+    await ensureSchema(sql);
+    const rows = (await sql`
+      SELECT data FROM "OrderDocument" ORDER BY created_at DESC LIMIT 500
+    `) as { data: unknown }[];
+    return json({ orders: rows.map((row) => row.data) });
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : String(error) }, 500);
+  }
+}
+
+async function handleAdminOrderSave(request: Request, env: Env) {
+  if (!(await isAuthorized(request, env))) return json({ error: "Unauthorized" }, 401);
+  if (request.method !== "PUT" && request.method !== "POST") {
+    return json({ error: "Method not allowed" }, 405, { allow: "PUT, POST" });
+  }
+  const sql = getSql(env);
+  if (!sql) return json({ error: "DATABASE_URL is not configured" }, 503);
+  let payload: unknown;
+  try {
+    payload = await request.json();
+  } catch {
+    return json({ error: "Invalid JSON body" }, 400);
+  }
+  const order =
+    payload && typeof payload === "object" && "order" in payload
+      ? (payload as { order: unknown }).order
+      : payload;
+  if (!order || typeof order !== "object" || typeof (order as { id?: unknown }).id !== "string") {
+    return json({ error: "Order must include an id" }, 400);
+  }
+  try {
+    await ensureSchema(sql);
+    await sql`
+      INSERT INTO "OrderDocument" (id, data)
+      VALUES (${(order as { id: string }).id}, ${JSON.stringify(order)}::jsonb)
+      ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data
+    `;
+    return json({ ok: true });
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : String(error) }, 500);
+  }
+}
+
+async function handleAdminOrderDelete(request: Request, env: Env, id: string) {
+  if (!(await isAuthorized(request, env))) return json({ error: "Unauthorized" }, 401);
+  if (request.method !== "DELETE") {
+    return json({ error: "Method not allowed" }, 405, { allow: "DELETE" });
+  }
+  const sql = getSql(env);
+  if (!sql) return json({ error: "DATABASE_URL is not configured" }, 503);
+  try {
+    await ensureSchema(sql);
+    await sql`DELETE FROM "OrderDocument" WHERE id = ${id}`;
+    return json({ ok: true });
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : String(error) }, 500);
+  }
+}
+
 async function handleSaveCatalog(request: Request, env: Env) {
   if (!(await isAuthorized(request, env))) return json({ error: "Unauthorized" }, 401);
 
@@ -557,9 +1048,10 @@ async function handleSaveCatalog(request: Request, env: Env) {
 
   try {
     await ensureSchema(sql);
+    const normalized = normalizeWorkerCatalog(catalog as WorkerCatalog);
     const rows = (await sql`
       INSERT INTO "CatalogDocument" (id, data, updated_at)
-      VALUES (${CATALOG_ID}, ${JSON.stringify(catalog)}::jsonb, now())
+      VALUES (${CATALOG_ID}, ${JSON.stringify(normalized)}::jsonb, now())
       ON CONFLICT (id) DO UPDATE
         SET data = EXCLUDED.data, updated_at = now()
       RETURNING updated_at
@@ -657,6 +1149,21 @@ export default {
       return json({ error: "Method not allowed" }, 405, { allow: "GET" });
     }
 
+    if (url.pathname === "/api/orders") {
+      return handleCreateOrder(request, env);
+    }
+
+    if (url.pathname === "/api/track-order") {
+      return handleTrackOrder(request, env);
+    }
+
+    if (url.pathname === "/api/instagram") {
+      if (request.method !== "GET") {
+        return json({ error: "Method not allowed" }, 405, { allow: "GET" });
+      }
+      return handleInstagram(request, env, ctx);
+    }
+
     if (url.pathname === "/api/admin/login") {
       return handleAdminLogin(request, env);
     }
@@ -683,6 +1190,18 @@ export default {
         return handleGetCatalog(request, env, ctx);
       }
       return json({ error: "Method not allowed" }, 405, { allow: "GET, PUT" });
+    }
+
+    if (url.pathname === "/api/admin/orders") {
+      if (request.method === "GET") return handleAdminOrders(request, env);
+      if (request.method === "PUT" || request.method === "POST") return handleAdminOrderSave(request, env);
+      return json({ error: "Method not allowed" }, 405, { allow: "GET, PUT, POST" });
+    }
+
+    if (url.pathname.startsWith("/api/admin/orders/")) {
+      const id = decodeURIComponent(url.pathname.slice("/api/admin/orders/".length));
+      if (request.method === "DELETE") return handleAdminOrderDelete(request, env, id);
+      return json({ error: "Method not allowed" }, 405, { allow: "DELETE" });
     }
 
     if (url.pathname === "/api/admin/storage") {

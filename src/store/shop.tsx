@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { ProductCard } from "../types";
 import { assetUrl } from "../lib/assets";
+import { firstAvailableSelection, variantAvailable } from "../lib/variants";
 
 export type CartItem = {
   key: string;
@@ -20,6 +21,7 @@ export type CartItem = {
   size: string;
   color: string;
   qty: number;
+  maxQty?: number;
 };
 
 export type WishItem = {
@@ -79,15 +81,28 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
   const add = useCallback<ShopContextValue["add"]>(
     (product, opts) => {
-      const size = opts?.size ?? product.sizes[0] ?? "";
-      const color = opts?.color ?? product.colors[0] ?? "";
-      const qty = Math.max(1, opts?.qty ?? 1);
+      const fallback = firstAvailableSelection(product);
+      const size = opts?.size ?? fallback.size;
+      const color = opts?.color ?? fallback.color;
+      const available = variantAvailable(product, size, color);
+      if (available <= 0) {
+        notify(`${product.name} is out of stock for that colour and size`);
+        return;
+      }
+      const requested = Math.max(1, opts?.qty ?? 1);
+      const qty = Math.min(requested, available, 20);
       const key = `${product.id}::${size}::${color}`;
       setCart((current) => {
         const existing = current.find((item) => item.key === key);
         if (existing) {
           return current.map((item) =>
-            item.key === key ? { ...item, qty: Math.min(20, item.qty + qty) } : item,
+            item.key === key
+              ? {
+                  ...item,
+                  maxQty: available,
+                  qty: Math.min(available, 20, item.qty + qty),
+                }
+              : item,
           );
         }
         return [
@@ -102,10 +117,15 @@ export function ShopProvider({ children }: { children: ReactNode }) {
             size,
             color,
             qty,
+            maxQty: available,
           },
         ];
       });
-      notify(`${product.name} added to bag`);
+      notify(
+        qty < requested
+          ? `Only ${available} left of ${product.name} — added ${qty}`
+          : `${product.name} added to bag`,
+      );
       if (opts?.openDrawer !== false) setDrawerOpen(true);
     },
     [notify],
@@ -117,7 +137,14 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
   const setQty = useCallback((key: string, qty: number) => {
     setCart((current) =>
-      current.map((item) => (item.key === key ? { ...item, qty: Math.max(1, Math.min(20, qty)) } : item)),
+      current.map((item) =>
+        item.key === key
+          ? {
+              ...item,
+              qty: Math.max(1, Math.min(item.maxQty ?? 20, 20, qty)),
+            }
+          : item,
+      ),
     );
   }, []);
 

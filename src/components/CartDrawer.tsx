@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { money } from "../lib/api";
+import { FREE_SHIPPING_THRESHOLD, shippingFor } from "../lib/commerce";
 import { useShop } from "../store/shop";
 
 export function CartDrawer() {
@@ -82,7 +83,9 @@ export function CartDrawer() {
                 <span className="font-bold text-plum">{money.format(subtotal)}</span>
               </div>
               <p className="mt-1 text-[11px] text-mauve">
-                {subtotal >= 999 ? "Free shipping unlocked 🎉" : `Add ${money.format(999 - subtotal)} more for free shipping`}
+                {shippingFor(subtotal) === 0
+                  ? "Free shipping unlocked 🎉"
+                  : `Add ${money.format(FREE_SHIPPING_THRESHOLD - subtotal)} more for free shipping`}
               </p>
               <div className="mt-3 grid gap-2">
                 <button

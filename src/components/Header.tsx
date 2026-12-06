@@ -107,9 +107,9 @@ export function Header() {
       <div className="overflow-hidden border-b border-line bg-blush text-black">
         <div className="flex w-max marquee">
           {[0, 1].map((copy) => (
-            <div key={copy} className="flex shrink-0 items-center gap-10 py-2.5 pr-10 text-[11px] font-semibold tracking-[0.06em]">
+            <div key={copy} className="flex min-w-[100vw] shrink-0 items-center justify-around gap-10 py-2.5 pr-10 text-[11px] font-semibold tracking-[0.06em]">
               {(sentences.length ? sentences : fallbackSentences).map((sentence, index) => (
-                <span key={`${copy}-${index}-${sentence}`} className="text-black">
+                <span key={`${copy}-${index}-${sentence}`} className="whitespace-nowrap text-black">
                   {index === 0 ? "🎁" : "✦"} {sentence}
                 </span>
               ))}

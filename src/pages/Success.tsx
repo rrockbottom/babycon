@@ -7,6 +7,7 @@ type Order = {
   number: string;
   subtotal: number;
   shipping: number;
+  discount?: number;
   total: number;
   status: string;
 };
@@ -49,8 +50,14 @@ export function Success() {
                 {order.shipping === 0 ? "Free" : money.format(order.shipping)}
               </span>
             </div>
+            {Number(order.discount) > 0 ? (
+              <div className="flex justify-between py-1">
+                <span className="text-mauve">Coupon discount</span>
+                <span className="font-semibold text-cerulean">−{money.format(Number(order.discount))}</span>
+              </div>
+            ) : null}
             <div className="flex justify-between border-t border-line pt-2">
-              <span className="font-bold text-plum">Total paid</span>
+              <span className="font-bold text-plum">Total</span>
               <span className="font-bold text-plum">{money.format(order.total)}</span>
             </div>
           </div>
