@@ -378,6 +378,7 @@ async function fetchRemoteCatalog(fresh = false): Promise<CatalogData | null> {
       response = await fetch(`/api/catalog${fresh ? "?fresh=1" : ""}`, {
         signal: controller.signal,
         headers: { accept: "application/json" },
+        cache: "no-cache",
       });
     } finally {
       clearTimeout(timer);
