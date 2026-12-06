@@ -599,14 +599,27 @@ export async function loadCatalogWithSource(
     return { catalog: await readLocalCatalog(), source: "local" };
   }
 
-  if (!localStorage.getItem(CATALOG_KEY)) {
+  const hasLocal = Boolean(localStorage.getItem(CATALOG_KEY));
+  if (!hasLocal) {
     const remote = await loadRemoteCatalog();
     if (remote) {
-      return { catalog: await adoptRemoteCatalog(remote, false), source: "remote" };
+      return { catalog: await adoptRemoteCatalog(remote, true), source: "remote" };
     }
+    return { catalog: await readLocalCatalog(), source: "local" };
   }
 
-  return { catalog: await readLocalCatalog(), source: "local" };
+  // Stale-while-revalidate: show the cached catalog immediately, then pull the
+  // latest copy in the background so admin edits reach returning visitors.
+  const local = await readLocalCatalog();
+  void loadRemoteCatalog().then(async (remote) => {
+    if (!remote) return;
+    const previous = localStorage.getItem(CATALOG_KEY);
+    const serialized = JSON.stringify(remote);
+    await adoptRemoteCatalog(remote, true);
+    if (serialized !== previous) emit();
+  });
+
+  return { catalog: local, source: "local" };
 }
 
 export async function loadCatalog(options: { fresh?: boolean } = {}): Promise<CatalogData> {
