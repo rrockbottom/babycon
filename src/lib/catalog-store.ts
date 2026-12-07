@@ -202,6 +202,10 @@ export const defaultContact: ContactInfo = {
   instagram: "https://instagram.com",
   facebook: "https://facebook.com",
   youtube: "https://youtube.com",
+  shippingPolicy:
+    "Orders are packed and dispatched within 24–48 hours, Monday to Saturday. Delivery usually takes 3–7 working days across India. Shipping is ₹79 per order, and orders above ₹1,999 ship free. Tracking details are sent by email and WhatsApp once your parcel leaves our studio.",
+  returnsPolicy:
+    "Unused, unwashed items with original tags can be returned within 7 days of delivery for a replacement or store credit. For damaged or incorrect items, message us within 48 hours with photos and we will make it right. Personalised items and opened hygiene products are not eligible. To start a return, contact us on WhatsApp or email with your order number.",
 };
 
 function normalizeProduct(product: CatalogProduct): CatalogProduct {

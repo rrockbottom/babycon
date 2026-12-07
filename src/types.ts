@@ -130,6 +130,8 @@ export type ContactInfo = {
   instagram: string;
   facebook: string;
   youtube: string;
+  shippingPolicy: string;
+  returnsPolicy: string;
 };
 
 export type ShippingConfig = {

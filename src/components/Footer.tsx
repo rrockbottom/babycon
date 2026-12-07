@@ -11,7 +11,8 @@ import { Doodle } from "./Doodles";
 const supportLinks = [
   { label: "Terms & Conditions", href: "/" },
   { label: "Privacy Policy", href: "/" },
-  { label: "Shipping, Returns & Cancellation", href: "/" },
+  { label: "Shipping policy", href: "/contact#shipping-policy" },
+  { label: "Returns & exchanges", href: "/contact#returns-policy" },
 ];
 
 type FooterLink = {
@@ -224,10 +225,10 @@ export function Footer() {
             <Link to="/contact" className="transition hover:text-berry">
               Contact us
             </Link>
-            <Link to="/" className="transition hover:text-berry">
+            <Link to="/contact#shipping-policy" className="transition hover:text-berry">
               Shipping policy
             </Link>
-            <Link to="/" className="transition hover:text-berry">
+            <Link to="/contact#returns-policy" className="transition hover:text-berry">
               Returns
             </Link>
           </div>

@@ -349,32 +349,22 @@ html {
   color: #0a0a0a;
 }
 
-/* Shop by age — rainbow panel + manual snap scroller. */
+/* Shop by age — soft blush panel with every size visible. */
 .age-panel {
   background:
-    radial-gradient(circle at 8% 14%, rgba(255, 255, 255, 0.95), transparent 42%),
-    radial-gradient(circle at 92% 10%, rgba(255, 236, 179, 0.95), transparent 44%),
-    radial-gradient(circle at 50% 120%, rgba(198, 235, 255, 0.85), transparent 58%),
-    linear-gradient(120deg, #ffe3ef 0%, #fff3d6 38%, #e7f6ff 72%, #f1e6ff 100%);
+    radial-gradient(circle at 12% 0%, rgba(255, 255, 255, 0.65), transparent 46%),
+    linear-gradient(135deg, #fff1f5 0%, #f8c8dc 58%, #f3b3c9 100%);
 }
 .age-dot-field {
   position: absolute;
   inset: 0;
   background-image:
-    radial-gradient(rgba(255, 255, 255, 0.9) 1.5px, transparent 1.5px),
-    radial-gradient(rgba(184, 92, 122, 0.16) 1px, transparent 1px);
+    radial-gradient(rgba(255, 255, 255, 0.72) 1.5px, transparent 1.5px),
+    radial-gradient(rgba(184, 92, 122, 0.14) 1px, transparent 1px);
   background-size: 26px 26px, 18px 18px;
   background-position: 0 0, 9px 9px;
   opacity: 0.7;
   pointer-events: none;
-}
-.age-strip {
-  scroll-behavior: smooth;
-  -webkit-overflow-scrolling: touch;
-  scroll-snap-type: x mandatory;
-}
-.age-strip > * {
-  scroll-snap-align: start;
 }
 
 /* Soft colourful blobs used behind every storefront page. */

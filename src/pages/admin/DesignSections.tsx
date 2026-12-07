@@ -597,18 +597,31 @@ export function ContactSection({
     { key: "youtube", label: "YouTube link", placeholder: "https://youtube.com/@babycon" },
   ];
 
+  const policyFields: { key: "shippingPolicy" | "returnsPolicy"; label: string; hint: string }[] = [
+    {
+      key: "shippingPolicy",
+      label: "Shipping policy",
+      hint: "Delivery timelines, charges and free-shipping threshold.",
+    },
+    {
+      key: "returnsPolicy",
+      label: "Returns & exchanges",
+      hint: "Return window, eligibility and how to start a return.",
+    },
+  ];
+
   function save() {
     update((next) => {
       next.contact = clone(draft);
     });
-    notify("Contact details saved to the storefront");
+    notify("Contact details and policies saved to the storefront");
   }
 
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.1fr_0.9fr]">
       <Panel
         title="Contact us"
-        subtitle="These details power the Contact page, footer links and WhatsApp button across the storefront."
+        subtitle="These details power the Contact page, footer links, WhatsApp button and the shipping & returns policy."
         action={
           <button type="button" onClick={save} disabled={!dirty} className="btn btn-primary h-9 px-4 text-[11px] disabled:opacity-40">
             <Save className="size-3.5" /> Save contact
@@ -621,6 +634,23 @@ export function ContactSection({
               <input value={draft[field.key]} onChange={(event) => setDraft({ ...draft, [field.key]: event.target.value })} placeholder={field.placeholder} className="field h-10" />
             </AdminField>
           ))}
+        </div>
+
+        <div className="mt-5 border-t border-line pt-4">
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-berry">Shipping &amp; returns</p>
+          <p className="mt-1 text-xs text-mauve">Shown on the Contact page and linked from the footer.</p>
+          <div className="mt-3 grid gap-3">
+            {policyFields.map((field) => (
+              <AdminField key={field.key} label={field.label} hint={field.hint}>
+                <textarea
+                  rows={4}
+                  value={draft[field.key]}
+                  onChange={(event) => setDraft({ ...draft, [field.key]: event.target.value })}
+                  className="field resize-y leading-relaxed"
+                />
+              </AdminField>
+            ))}
+          </div>
         </div>
       </Panel>
 

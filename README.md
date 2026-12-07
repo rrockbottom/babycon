@@ -33,7 +33,8 @@ Postgres and Cloudinary.
 - Order confirmation, printable receipt and order tracking by order number,
   order ID or email.
 - Demo customer accounts and order history stored in the browser.
-- Contact details, social links and newsletter capture.
+- Contact details, shipping & returns policies, social links and newsletter capture.
+- Shipping and returns copy is editable from Admin > Contact us.
 - Mobile-first premium pink design tested from 320px upward.
 
 ## Routes
@@ -63,10 +64,10 @@ Open `/admin` directly. The password is verified by the Worker against
 bundle, and catalog, order, storage and upload endpoints require that token.
 
 Admin sections: Overview, Moving sentences, Shop by age, Banner frames, Products,
-Categories, Collections, Instagram feed, Orders & payments, Contact, Profile and
-Recently deleted. Deleted items stay in the trash for 48 hours before being
-purged. Catalog changes are saved to Postgres for all visitors; media uploads go
-to Cloudinary.
+Categories, Collections, Instagram feed, Orders & payments, Contact (details,
+shipping policy and returns), Profile and Recently deleted. Deleted items stay
+in the trash for 48 hours before being purged. Catalog changes are saved to
+Postgres for all visitors; media uploads go to Cloudinary.
 
 ## API
 

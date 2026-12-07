@@ -262,9 +262,6 @@ export function Home() {
               <Doodle name="star" color="#f6b73c" className="doodle-float left-3 top-3 size-6 sm:left-6 sm:size-8" />
               <Doodle name="cloud" color="#8fd3ff" className="doodle-float right-14 top-2 size-8 opacity-90 sm:right-28 sm:size-10" />
               <Doodle name="heart" color="#ff7aa2" className="right-4 top-11 size-5 opacity-90 sm:right-10 sm:top-12 sm:size-6" />
-              <Doodle name="sparkle" color="#b388ff" className="doodle-float bottom-4 left-[32%] size-5 opacity-90 sm:size-6" />
-              <Doodle name="star" color="#ff9f68" className="bottom-5 right-[16%] size-4 opacity-90 sm:size-5" />
-              <Doodle name="smile" color="#ffd166" className="left-5 bottom-3 hidden size-7 opacity-90 sm:block" />
               <span className="age-dot-field" />
             </div>
 
@@ -278,29 +275,25 @@ export function Home() {
               </Link>
             </div>
 
-            <div className="relative">
-              <div className="age-strip no-scrollbar -mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2 sm:mx-auto sm:grid sm:max-w-3xl sm:grid-cols-5 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0">
-                {ages.map((age) => (
-                  <Link
-                    key={age.id}
-                    to={age.href}
-                    className="group flex w-[102px] shrink-0 snap-start flex-col items-center text-center sm:w-full sm:max-w-[120px] sm:justify-self-center"
-                  >
-                    <span className="relative block size-[78px] rounded-full p-[3px] transition duration-500 group-hover:-translate-y-1 group-hover:scale-105 sm:size-[92px]">
-                      <span className="absolute inset-0 rounded-full bg-[conic-gradient(from_210deg,#f8c8dc,#efa3bd,#f6b73c,#8fd3ff,#b388ff,#f8c8dc)] opacity-90 transition group-hover:opacity-100" />
-                      <img
-                        src={assetUrl(age.image)}
-                        alt={age.label}
-                        loading="lazy"
-                        className="relative size-full rounded-full border-[3px] border-white object-cover shadow-sm"
-                      />
-                    </span>
-                    <span className="mt-2.5 text-[12px] font-bold uppercase leading-tight tracking-[0.06em] text-black sm:text-[13px]">{age.label}</span>
-                    {age.sub ? <span className="mt-0.5 text-[12px] leading-tight text-black/60 sm:text-[12px] lg:text-[13px]">{age.sub}</span> : null}
-                  </Link>
-                ))}
-              </div>
-              <span className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-white/80 to-transparent sm:hidden" />
+            <div className="flex flex-wrap justify-center gap-x-2 gap-y-5 sm:grid sm:grid-cols-5 sm:gap-4">
+              {ages.map((age) => (
+                <Link
+                  key={age.id}
+                  to={age.href}
+                  className="group flex w-[calc((100%-1rem)/3)] max-w-[118px] flex-col items-center text-center sm:w-full sm:max-w-[120px] sm:justify-self-center"
+                >
+                  <span className="relative block size-[70px] rounded-full bg-blush p-[3px] transition duration-500 group-hover:-translate-y-1 group-hover:bg-rose min-[360px]:size-[80px] sm:size-[92px]">
+                    <img
+                      src={assetUrl(age.image)}
+                      alt={age.label}
+                      loading="lazy"
+                      className="relative size-full rounded-full border-[2px] border-white object-cover shadow-sm"
+                    />
+                  </span>
+                  <span className="mt-2.5 text-[12px] font-bold uppercase leading-tight tracking-[0.06em] text-black sm:text-[13px]">{age.label}</span>
+                  {age.sub ? <span className="mt-0.5 text-[12px] font-medium leading-tight text-[#514047] sm:text-[12px] lg:text-[13px]">{age.sub}</span> : null}
+                </Link>
+              ))}
             </div>
           </div>
         </section>
@@ -386,13 +379,13 @@ export function Home() {
       <section className="container-x pt-6">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {highlights.map((item) => (
-            <div key={item.title} className="flex items-center gap-3 rounded-2xl border border-line bg-white p-4">
-              <span className={`flex size-10 shrink-0 items-center justify-center rounded-full ${item.tone}`}>
-                <item.icon className="size-5" />
+            <div key={item.title} className="flex flex-col gap-2.5 rounded-2xl border border-line bg-white p-3.5 sm:flex-row sm:items-center sm:gap-3 sm:p-4">
+              <span className={`flex size-9 shrink-0 items-center justify-center rounded-full ${item.tone} sm:size-10`}>
+                <item.icon className="size-[18px] sm:size-5" />
               </span>
               <div className="min-w-0">
-                <p className="truncate text-[12px] font-bold text-navy">{item.title}</p>
-                <p className="truncate text-[11px] text-mauve">{item.text}</p>
+                <p className="text-[12px] font-bold leading-snug text-navy">{item.title}</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-mauve">{item.text}</p>
               </div>
             </div>
           ))}

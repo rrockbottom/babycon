@@ -17,5 +17,7 @@ export function resolveContact(value?: Partial<ContactInfo> | null): ContactInfo
     instagram: text("instagram", true),
     facebook: text("facebook", true),
     youtube: text("youtube", true),
+    shippingPolicy: text("shippingPolicy"),
+    returnsPolicy: text("returnsPolicy"),
   };
 }

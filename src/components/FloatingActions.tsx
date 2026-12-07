@@ -1,19 +1,9 @@
 import { useEffect, useState } from "react";
 import { ArrowUp } from "lucide-react";
 import { api } from "../lib/api";
+import { defaultContact } from "../lib/contact";
 import { useCatalogVersion } from "../lib/catalog-store";
 import type { ContactInfo } from "../types";
-
-const defaultContact: ContactInfo = {
-  email: "babycon.clothing@gmail.com",
-  phone: "+91 95979 58497",
-  address: "Erode, Tamil Nadu, India – 638311",
-  whatsapp:
-    "https://wa.me/919597958497?text=Hi%20Babycon%2C%20I%27d%20like%20to%20know%20more%20about%20your%20baby%20clothing.",
-  instagram: "https://instagram.com",
-  facebook: "https://facebook.com",
-  youtube: "https://youtube.com",
-};
 
 export function FloatingActions() {
   const [showTop, setShowTop] = useState(false);

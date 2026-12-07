@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   ArrowRight,
   AtSign,
@@ -8,9 +8,11 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  RotateCcw,
   Send,
   Share2,
   Sparkles,
+  Truck,
   Video,
 } from "lucide-react";
 import { api } from "../lib/api";
@@ -27,6 +29,16 @@ export function Contact() {
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState(false);
   const catalogVersion = useCatalogVersion();
+  const { hash } = useLocation();
+
+  useEffect(() => {
+    if (!hash) return;
+    const id = hash.replace("#", "");
+    const timer = window.setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [hash]);
 
   useEffect(() => {
     api<ContactInfo>("/api/contact")
@@ -263,6 +275,48 @@ export function Contact() {
           </div>
         </div>
       </div>
+
+      <section id="shipping-returns" className="scroll-mt-4 border-t border-line bg-white py-12 sm:py-16">
+        <div className="container-x">
+          <span className="section-kicker">
+            <Truck className="size-3.5" /> Good to know
+          </span>
+          <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-[26px] text-navy sm:text-[30px]">Shipping &amp; returns</h2>
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-mauve">
+                Everything you need to know before and after your order. Still unsure? Message us
+                and our team will help.
+              </p>
+            </div>
+            <a href={contact.whatsapp} target="_blank" rel="noreferrer" className="btn btn-outline">
+              <MessageCircle className="size-4" /> Ask a question
+            </a>
+          </div>
+
+          <div className="mt-7 grid gap-4 lg:grid-cols-2">
+            <article id="shipping-policy" className="scroll-mt-4 rounded-[1.5rem] border border-line bg-blush/45 p-5 sm:p-6">
+              <span className="flex size-11 items-center justify-center rounded-full bg-white text-berry shadow-sm">
+                <Truck className="size-5" />
+              </span>
+              <h3 className="mt-4 text-[20px] text-navy">Shipping policy</h3>
+              <p className="mt-2 whitespace-pre-line text-[13px] leading-relaxed text-navy/75">
+                {contact.shippingPolicy}
+              </p>
+            </article>
+
+            <article id="returns-policy" className="scroll-mt-4 rounded-[1.5rem] border border-line bg-sand p-5 sm:p-6">
+              <span className="flex size-11 items-center justify-center rounded-full bg-white text-berry shadow-sm">
+                <RotateCcw className="size-5" />
+              </span>
+              <h3 className="mt-4 text-[20px] text-navy">Returns &amp; exchanges</h3>
+              <p className="mt-2 whitespace-pre-line text-[13px] leading-relaxed text-navy/75">
+                {contact.returnsPolicy}
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
 
       {faqs.length > 0 ? (
         <section className="border-t border-line bg-sand py-12 sm:py-16">

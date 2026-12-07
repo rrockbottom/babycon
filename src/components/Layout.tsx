@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
 import { CartDrawer } from "./CartDrawer";
@@ -8,8 +9,15 @@ import { Doodle } from "./Doodles";
 import { useShop } from "../store/shop";
 
 export function Layout() {
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
+  const navigate = useNavigate();
   const { notice } = useShop();
+
+  function goBack() {
+    if (location.key !== "default") navigate(-1);
+    else navigate("/");
+  }
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -38,6 +46,16 @@ export function Layout() {
       <Footer />
       <CartDrawer />
       <FloatingActions />
+      {pathname !== "/" && (
+        <button
+          type="button"
+          onClick={goBack}
+          aria-label="Go back"
+          className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-4 z-50 inline-flex items-center gap-1.5 rounded-full border border-line bg-white/95 px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.08em] text-plum shadow-lg backdrop-blur transition hover:-translate-y-0.5 hover:bg-blush md:hidden"
+        >
+          <ArrowLeft className="size-4" /> Back
+        </button>
+      )}
       {notice && (
         <div className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-full bg-plum px-5 py-2.5 text-xs font-semibold text-white shadow-xl">
           {notice}
