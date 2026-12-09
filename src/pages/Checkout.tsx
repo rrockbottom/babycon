@@ -55,6 +55,7 @@ export function Checkout() {
   const [couponApplied, setCouponApplied] = useState<{ code: string; amount: number; label?: string } | null>(null);
   const [couponMsg, setCouponMsg] = useState("");
   const [couponConfig, setCouponConfig] = useState<{ code: string; amount: number; active: boolean; label?: string } | null>(null);
+  const [onlineReady, setOnlineReady] = useState<boolean | null>(null);
   const shippingConfig = useShippingConfig();
   const catalogVersion = useCatalogVersion();
   const placed = useRef(false);
@@ -64,6 +65,19 @@ export function Checkout() {
       if (c.coupon && c.coupon.active && c.coupon.code) setCouponConfig(c.coupon);
     }).catch(() => undefined);
   }, [catalogVersion]);
+
+  useEffect(() => {
+    fetch("/api/health", { headers: { accept: "application/json" } })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload: { razorpay?: { configured?: boolean } } | null) =>
+        setOnlineReady(Boolean(payload?.razorpay?.configured)),
+      )
+      .catch(() => setOnlineReady(null));
+  }, []);
+
+  useEffect(() => {
+    if (onlineReady === false && payment === "RAZORPAY") setPayment("COD");
+  }, [onlineReady, payment]);
 
   const shipping = shippingFor(subtotal, shippingConfig);
   const discount = couponApplied ? Math.min(couponApplied.amount, subtotal) : 0;
@@ -88,6 +102,11 @@ export function Checkout() {
     event.preventDefault();
     setBusy(true);
     setError("");
+    if (payment === "RAZORPAY" && onlineReady === false) {
+      setError("Online payments are not set up yet. Please choose Cash on Delivery.");
+      setBusy(false);
+      return;
+    }
     try {
       const checkoutItems = cart.map((item) => ({
         productId: item.productId,
@@ -225,13 +244,25 @@ export function Checkout() {
             <h2 className="text-lg text-plum">Payment</h2>
             <div className="mt-3 grid gap-2">
               {[
-                { id: "COD", title: "Cash on delivery", note: "Pay when your parcel arrives" },
-                { id: "RAZORPAY", title: "Pay online (Razorpay)", note: "UPI, cards and net banking — secure" },
+                { id: "COD", title: "Cash on delivery", note: "Pay when your parcel arrives", disabled: false },
+                {
+                  id: "RAZORPAY",
+                  title: "Pay online (Razorpay)",
+                  note:
+                    onlineReady === false
+                      ? "Coming soon — please pay by cash for now"
+                      : "UPI, cards and net banking — secure",
+                  disabled: onlineReady === false,
+                },
               ].map((option) => (
                 <label
                   key={option.id}
-                  className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
-                    payment === option.id ? "border-berry bg-blush/50" : "border-line"
+                  className={`flex items-start gap-3 rounded-xl border p-3 transition ${
+                    option.disabled
+                      ? "cursor-not-allowed border-line opacity-60"
+                      : payment === option.id
+                        ? "cursor-pointer border-berry bg-blush/50"
+                        : "cursor-pointer border-line"
                   }`}
                 >
                   <input
@@ -239,6 +270,7 @@ export function Checkout() {
                     name="payment"
                     value={option.id}
                     checked={payment === option.id}
+                    disabled={option.disabled}
                     onChange={() => setPayment(option.id as "COD" | "RAZORPAY")}
                     className="mt-1 accent-berry"
                   />
