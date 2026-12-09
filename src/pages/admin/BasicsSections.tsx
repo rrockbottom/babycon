@@ -521,12 +521,9 @@ function AgeCard({
         </div>
       </div>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <div className="mt-3 grid gap-3">
         <AdminField label="Link">
           <input value={draft.href} onChange={(event) => setDraft({ ...draft, href: event.target.value })} className="field h-9" placeholder="/shop" />
-        </AdminField>
-        <AdminField label="Image URL">
-          <input value={draft.image} onChange={(event) => setDraft({ ...draft, image: event.target.value })} className="field h-9" placeholder="/images/ages/..." />
         </AdminField>
       </div>
 

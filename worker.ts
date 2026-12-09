@@ -104,13 +104,6 @@ async function ensureSchema(sql: Sql) {
           created_at timestamptz NOT NULL DEFAULT now()
         )
       `;
-      await sql`
-        CREATE TABLE IF NOT EXISTS "AppSecret" (
-          id text PRIMARY KEY,
-          data jsonb NOT NULL,
-          updated_at timestamptz NOT NULL DEFAULT now()
-        )
-      `;
     })().catch((error) => {
       schemaReady = null;
       throw error;
@@ -289,36 +282,16 @@ function cloudinaryConfigured(env: Env) {
 type RazorpayConfig = {
   keyId: string;
   keySecret: string;
-  source: "env" | "database";
+  source: "env";
 };
 
-const RAZORPAY_SECRET_ID = "razorpay";
-
+// Razorpay keys are Worker secrets only. They are never stored in the database
+// or exposed to the storefront, so the key secret stays server-side.
 async function envRazorpayConfig(env: Env): Promise<RazorpayConfig | null> {
   const keyId = env.RAZORPAY_KEY_ID?.trim();
   const keySecret = env.RAZORPAY_KEY_SECRET?.trim();
   if (keyId && keySecret) return { keyId, keySecret, source: "env" };
   return null;
-}
-
-async function storedRazorpayConfig(sql: Sql): Promise<RazorpayConfig | null> {
-  try {
-    await ensureSchema(sql);
-    const rows = (await sql`
-      SELECT data FROM "AppSecret" WHERE id = ${RAZORPAY_SECRET_ID} LIMIT 1
-    `) as { data: unknown }[];
-    const data = rows[0]?.data as { keyId?: unknown; keySecret?: unknown } | undefined;
-    const keyId = typeof data?.keyId === "string" ? data.keyId.trim() : "";
-    const keySecret = typeof data?.keySecret === "string" ? data.keySecret.trim() : "";
-    if (keyId && keySecret) return { keyId, keySecret, source: "database" };
-  } catch {
-    // The secrets table may not exist yet.
-  }
-  return null;
-}
-
-async function getRazorpayConfig(env: Env, sql: Sql | null): Promise<RazorpayConfig | null> {
-  return (await envRazorpayConfig(env)) ?? (sql ? storedRazorpayConfig(sql) : null);
 }
 
 function razorpayAuthHeader(config: { keyId: string; keySecret: string }) {
@@ -358,11 +331,10 @@ type VerifiedPayment =
 
 async function verifyRazorpayPayment(
   env: Env,
-  sql: Sql | null,
   proof: RazorpayProof | null | undefined,
   expectedTotal: number,
 ): Promise<VerifiedPayment> {
-  const config = await getRazorpayConfig(env, sql);
+  const config = await envRazorpayConfig(env);
   if (!config) {
     return { ok: false, error: "Online payments are not set up yet. Please choose Cash on Delivery." };
   }
@@ -472,7 +444,7 @@ async function handleRazorpayCreate(request: Request, env: Env) {
   const items = Array.isArray(payload.items) ? payload.items : [];
   if (!items.length) return json({ error: "Your bag is empty." }, 400);
 
-  const config = await getRazorpayConfig(env, sql);
+  const config = await envRazorpayConfig(env);
   if (!config) {
     return json(
       { error: "Online payments are not set up yet. Please choose Cash on Delivery." },
@@ -564,75 +536,6 @@ async function handleRazorpayCreate(request: Request, env: Env) {
   }
 }
 
-async function handleAdminPayments(request: Request, env: Env) {
-  if (!(await isAuthorized(request, env))) return json({ error: "Unauthorized" }, 401);
-  const sql = getSql(env);
-  const envConfig = await envRazorpayConfig(env);
-
-  if (request.method === "GET") {
-    const config = envConfig ?? (sql ? await storedRazorpayConfig(sql) : null);
-    return json({
-      configured: Boolean(config),
-      keyId: config?.keyId ?? null,
-      source: config?.source ?? null,
-      canEdit: !envConfig,
-    });
-  }
-
-  if (request.method !== "PUT" && request.method !== "POST") {
-    return json({ error: "Method not allowed" }, 405, { allow: "GET, PUT" });
-  }
-  if (!sql) return json({ error: "The database is not configured." }, 503);
-  if (envConfig) {
-    return json({ error: "Razorpay keys are managed by the server environment." }, 409);
-  }
-
-  let payload: { keyId?: unknown; keySecret?: unknown };
-  try {
-    payload = (await request.json()) as typeof payload;
-  } catch {
-    return json({ error: "Invalid request." }, 400);
-  }
-  const keyId = typeof payload.keyId === "string" ? payload.keyId.trim() : "";
-  const keySecret = typeof payload.keySecret === "string" ? payload.keySecret.trim() : "";
-
-  await ensureSchema(sql);
-
-  if (!keyId) {
-    // An empty Key ID disables online payments.
-    await sql`DELETE FROM "AppSecret" WHERE id = ${RAZORPAY_SECRET_ID}`;
-    return json({ ok: true, configured: false, keyId: null });
-  }
-  if (!keyId.startsWith("rzp_")) {
-    return json({ error: "That does not look like a Razorpay Key ID. It usually starts with rzp_." }, 400);
-  }
-
-  const existing = await storedRazorpayConfig(sql);
-  const secret = keySecret || existing?.keySecret || "";
-  if (!secret) {
-    return json({ error: "Add the Razorpay Key Secret to finish linking the account." }, 400);
-  }
-
-  // Confirm the key pair works before saving it.
-  try {
-    const probe = await fetch("https://api.razorpay.com/v1/orders?count=1", {
-      headers: { authorization: razorpayAuthHeader({ keyId, keySecret: secret }) },
-    });
-    if (probe.status === 401) {
-      return json({ error: "Razorpay rejected these keys. Check the Key ID and Key Secret." }, 400);
-    }
-  } catch {
-    // Network hiccup — keep going and let the first payment surface any problem.
-  }
-
-  await sql`
-    INSERT INTO "AppSecret" (id, data, updated_at)
-    VALUES (${RAZORPAY_SECRET_ID}, ${JSON.stringify({ keyId, keySecret: secret })}::jsonb, now())
-    ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()
-  `;
-  return json({ ok: true, configured: true, keyId });
-}
-
 async function sha1Hex(value: string) {
   const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -652,7 +555,7 @@ async function handleHealth(env: Env) {
     }
   }
 
-  const razorpay = await getRazorpayConfig(env, sql);
+  const razorpay = await envRazorpayConfig(env);
 
   return json({
     ok: Boolean(sql) && reachable && cloudinaryConfigured(env),
@@ -1112,7 +1015,7 @@ async function handleCreateOrder(request: Request, env: Env) {
     let razorpayOrderId: string | null = null;
     let razorpayPaymentId: string | null = null;
     if (paymentMethod === "RAZORPAY") {
-      const verified = await verifyRazorpayPayment(env, sql, payload.payment, total);
+      const verified = await verifyRazorpayPayment(env, payload.payment, total);
       if (!verified.ok) return json({ error: verified.error }, 402);
       paymentStatus = "PAID";
       razorpayOrderId = verified.orderId;
@@ -1624,10 +1527,6 @@ export default {
       const id = decodeURIComponent(url.pathname.slice("/api/admin/orders/".length));
       if (request.method === "DELETE") return handleAdminOrderDelete(request, env, id);
       return json({ error: "Method not allowed" }, 405, { allow: "DELETE" });
-    }
-
-    if (url.pathname === "/api/admin/payments") {
-      return handleAdminPayments(request, env);
     }
 
     if (url.pathname === "/api/admin/storage") {

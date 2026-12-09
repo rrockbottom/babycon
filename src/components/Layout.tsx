@@ -7,6 +7,7 @@ import { CartDrawer } from "./CartDrawer";
 import { FloatingActions } from "./FloatingActions";
 import { Doodle } from "./Doodles";
 import { useShop } from "../store/shop";
+import { loadCatalog, refreshCatalog } from "../lib/catalog-store";
 
 export function Layout() {
   const location = useLocation();
@@ -22,6 +23,29 @@ export function Layout() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [pathname]);
+
+  // Keep the live catalog (shipping, coupons, images, stock) fresh on every
+  // storefront page so admin edits reach open tabs without a hard refresh.
+  useEffect(() => {
+    void loadCatalog().catch(() => undefined);
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      void refreshCatalog().catch(() => undefined);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === "babycon.catalog" || event.key === "babycon.catalog.version") refresh();
+    };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", refresh);
+    const timer = window.setInterval(refresh, 30_000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(timer);
+    };
+  }, []);
 
   return (
     <div className="flex min-h-screen flex-col">

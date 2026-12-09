@@ -4,7 +4,7 @@ import { ArrowLeft, Lock, Tag } from "lucide-react";
 import { api, money } from "../lib/api";
 import { payWithRazorpay, type RazorpaySuccess } from "../lib/razorpay";
 import { useShop } from "../store/shop";
-import { getShippingConfig, loadCatalog, refreshCatalog } from "../lib/catalog-store";
+import { loadCatalog, refreshCatalog, useCatalogVersion, useShippingConfig } from "../lib/catalog-store";
 import { shippingFor } from "../lib/commerce";
 import { readOrders, writeOrders } from "./admin/shared";
 import type { Order } from "../types";
@@ -55,15 +55,15 @@ export function Checkout() {
   const [couponApplied, setCouponApplied] = useState<{ code: string; amount: number; label?: string } | null>(null);
   const [couponMsg, setCouponMsg] = useState("");
   const [couponConfig, setCouponConfig] = useState<{ code: string; amount: number; active: boolean; label?: string } | null>(null);
-  const [shippingConfig, setShippingConfig] = useState(getShippingConfig());
+  const shippingConfig = useShippingConfig();
+  const catalogVersion = useCatalogVersion();
   const placed = useRef(false);
 
   useEffect(() => {
     loadCatalog().then((c) => {
       if (c.coupon && c.coupon.active && c.coupon.code) setCouponConfig(c.coupon);
-      if (c.shipping) setShippingConfig(c.shipping);
     }).catch(() => undefined);
-  }, []);
+  }, [catalogVersion]);
 
   const shipping = shippingFor(subtotal, shippingConfig);
   const discount = couponApplied ? Math.min(couponApplied.amount, subtotal) : 0;

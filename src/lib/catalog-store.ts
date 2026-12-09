@@ -374,7 +374,7 @@ function readRaw(): CatalogData {
   }
 }
 
-const REMOTE_TTL_MS = 60_000;
+const REMOTE_TTL_MS = 15_000;
 let remotePromise: Promise<CatalogData | null> | null = null;
 let remoteFetchedAt = 0;
 
@@ -640,8 +640,9 @@ export async function loadCatalog(options: { fresh?: boolean } = {}): Promise<Ca
 export async function refreshCatalog(): Promise<CatalogData | null> {
   const remote = await loadRemoteCatalog(true);
   if (!remote) return null;
+  const previous = localStorage.getItem(CATALOG_KEY);
   const data = await adoptRemoteCatalog(remote, true);
-  emit();
+  if (JSON.stringify(remote) !== previous) emit();
   return data;
 }
 

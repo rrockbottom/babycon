@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import {
   AtSign,
   Check,
-  CreditCard,
   ExternalLink,
   FolderTree,
   Image as ImageIcon,
@@ -31,7 +30,6 @@ import {
 } from "./admin/DesignSections";
 import { ProductsSection } from "./admin/ProductsSection";
 import { OrdersSection } from "./admin/OrdersSection";
-import { PaymentsSection } from "./admin/PaymentsSection";
 import { TrashSection } from "./admin/TrashSection";
 import { readOrders, writeOrders } from "./admin/shared";
 import { adminAuthHeaders, adminSessionValid, clearAdminToken } from "../lib/admin-session";
@@ -67,7 +65,6 @@ type Section =
   | "collections"
   | "instagram"
   | "orders"
-  | "payments"
   | "contact"
   | "profile"
   | "trash";
@@ -82,7 +79,6 @@ const sections: { key: Section; label: string; icon: typeof LayoutDashboard; hin
   { key: "collections", label: "Collections", icon: Sparkles, hint: "Product collections" },
   { key: "instagram", label: "Instagram feed", icon: AtSign, hint: "Video embeds" },
   { key: "orders", label: "Orders & payments", icon: ShoppingBag, hint: "Receipts & status" },
-  { key: "payments", label: "Payments", icon: CreditCard, hint: "Link Razorpay" },
   { key: "contact", label: "Contact us", icon: Mail, hint: "Store contact details" },
   { key: "profile", label: "Profile", icon: User, hint: "Email, password & image" },
   { key: "trash", label: "Recently deleted", icon: Trash2, hint: "48-hour trash" },
@@ -435,8 +431,6 @@ function AdminConsole({
         return <InstagramSection catalog={catalog} update={update} onDelete={deleteEntity} notify={notify} />;
       case "orders":
         return <OrdersSection orders={orders} setOrders={setOrders} notify={notify} trashOrder={trashOrder} onRefresh={refreshOrders} onStatusChange={handleOrderStatusChange} />;
-      case "payments":
-        return <PaymentsSection notify={notify} />;
       case "contact":
         return <ContactSection catalog={catalog} update={update} notify={notify} />;
       case "profile":

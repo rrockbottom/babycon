@@ -97,6 +97,7 @@ export function BannersSection({
             banner={banner}
             index={index}
             total={banners.length}
+            collections={catalog.collections ?? []}
             onSave={saveBanner}
             onMove={move}
             onDelete={() =>
@@ -117,6 +118,7 @@ function BannerCard({
   banner,
   index,
   total,
+  collections,
   onSave,
   onMove,
   onDelete,
@@ -126,6 +128,7 @@ function BannerCard({
   banner: Banner;
   index: number;
   total: number;
+  collections: Collection[];
   onSave: (banner: Banner) => void;
   onMove: (index: number, direction: -1 | 1) => void;
   onDelete: () => void;
@@ -180,9 +183,37 @@ function BannerCard({
         <AdminField label="Body copy" className="sm:col-span-2">
           <textarea value={draft.body ?? ""} onChange={(event) => setDraft({ ...draft, body: event.target.value })} rows={2} className="field" />
         </AdminField>
-        <AdminField label="CTA link">
-          <input value={draft.ctaHref ?? ""} onChange={(event) => setDraft({ ...draft, ctaHref: event.target.value })} className={fieldClass} />
-        </AdminField>
+        <div className="block text-[11px] font-semibold text-navy/70 sm:col-span-2">
+          <span className="block">Button link</span>
+          <span className="mt-0.5 block text-[10px] font-normal text-mauve">
+            Tick one collection. This list updates automatically when you add or edit collections.
+          </span>
+          <div className="mt-1.5 grid max-h-44 gap-1 overflow-y-auto rounded-xl border border-line bg-white p-2 sm:grid-cols-2">
+            {[{ name: "Shop all", slug: "" }, ...collections].map((option) => {
+              const href = option.slug ? `/collections/${option.slug}` : "/shop";
+              const checked = (draft.ctaHref || "/shop") === href;
+              return (
+                <label
+                  key={option.slug || "shop-all"}
+                  className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
+                    checked ? "bg-blush text-plum" : "text-navy/80 hover:bg-sand"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => setDraft({ ...draft, ctaHref: checked ? "" : href })}
+                    className="size-3.5 shrink-0 accent-berry"
+                  />
+                  <span className="truncate">{option.name}</span>
+                </label>
+              );
+            })}
+          </div>
+          {draft.ctaHref ? (
+            <span className="mt-1 block text-[10px] font-normal text-mauve">Links to {draft.ctaHref}</span>
+          ) : null}
+        </div>
         <AdminField label="Banner key">
           <input value={draft.key} readOnly className={`${fieldClass} bg-sand text-mauve`} />
         </AdminField>

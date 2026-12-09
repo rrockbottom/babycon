@@ -176,9 +176,10 @@ editorial, with blush gradients, doodles and soft product cards.
 
 ## Payments (Razorpay)
 
-Online payments are linked from **Admin → Payments** by pasting the Razorpay
-**Key ID** and **Key Secret** from
-[dashboard.razorpay.com/app/keys](https://dashboard.razorpay.com/app/keys).
+Razorpay is configured only through Worker secrets (`RAZORPAY_KEY_ID`,
+`RAZORPAY_KEY_SECRET`). The key secret is never stored in the database, exposed
+in the admin panel, or sent to the browser. While at least one key is missing,
+checkout shows Cash on Delivery and asks the customer to use it.
 
 1. The storefront asks the Worker to create a Razorpay order; the amount is
    recomputed on the server, so the browser cannot change the price.
@@ -186,9 +187,7 @@ Online payments are linked from **Admin → Payments** by pasting the Razorpay
 3. The Worker verifies the HMAC signature **and** fetches the payment from
    Razorpay to confirm the amount before an order is marked `PAID`.
 
-The keys can also be supplied as Worker secrets (`RAZORPAY_KEY_ID`,
-`RAZORPAY_KEY_SECRET`); secrets take priority over keys saved in the admin
-panel. Cash on Delivery continues to work whether or not Razorpay is linked.
+Cash on Delivery continues to work whether or not Razorpay is configured.
 
 ## Notes
 

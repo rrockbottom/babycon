@@ -275,25 +275,30 @@ export function Home() {
               </Link>
             </div>
 
-            <div className="flex flex-wrap justify-center gap-x-2 gap-y-5 sm:grid sm:grid-cols-5 sm:gap-4">
-              {ages.map((age) => (
-                <Link
-                  key={age.id}
-                  to={age.href}
-                  className="group flex w-[calc((100%-1rem)/3)] max-w-[118px] flex-col items-center text-center sm:w-full sm:max-w-[120px] sm:justify-self-center"
-                >
-                  <span className="relative block size-[70px] rounded-full bg-blush p-[3px] transition duration-500 group-hover:-translate-y-1 group-hover:bg-rose min-[360px]:size-[80px] sm:size-[92px]">
-                    <img
-                      src={assetUrl(age.image)}
-                      alt={age.label}
-                      loading="lazy"
-                      className="relative size-full rounded-full border-[2px] border-white object-cover shadow-sm"
-                    />
-                  </span>
-                  <span className="mt-2.5 text-[12px] font-bold uppercase leading-tight tracking-[0.06em] text-black sm:text-[13px]">{age.label}</span>
-                  {age.sub ? <span className="mt-0.5 text-[13px] font-medium leading-tight text-[#514047] sm:text-[13px] lg:text-[14px]">{age.sub}</span> : null}
-                </Link>
-              ))}
+            <div className="relative">
+              <div className="-mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto scroll-smooth px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-5 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0">
+                {ages.map((age) => (
+                  <Link
+                    key={age.id}
+                    to={age.href}
+                    className="group flex w-[calc((100%-1rem)/3)] max-w-[118px] shrink-0 snap-start flex-col items-center text-center sm:w-full sm:max-w-[120px] sm:justify-self-center"
+                  >
+                    <span className="relative block size-[70px] rounded-full bg-blush p-[3px] transition duration-500 group-hover:-translate-y-1 group-hover:bg-rose min-[360px]:size-[80px] sm:size-[92px]">
+                      <img
+                        src={assetUrl(age.image)}
+                        alt={age.label}
+                        loading="lazy"
+                        className="relative size-full rounded-full border-[2px] border-white object-cover shadow-sm"
+                      />
+                    </span>
+                    <span className="mt-2.5 text-[12px] font-bold uppercase leading-tight tracking-[0.06em] text-black sm:text-[13px]">{age.label}</span>
+                    {age.sub ? <span className="mt-0.5 text-[13px] font-medium leading-tight text-[#514047] sm:text-[13px] lg:text-[14px]">{age.sub}</span> : null}
+                  </Link>
+                ))}
+              </div>
+              <p className="mt-2 text-center text-[11px] font-semibold uppercase tracking-[0.1em] text-[#514047]/75 sm:hidden">
+                Scroll to view all ages →
+              </p>
             </div>
           </div>
         </section>
