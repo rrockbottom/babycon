@@ -18,7 +18,7 @@ import {
 import { defaultAgeGroups, type AgeGroup, type CatalogData, type TrashKind } from "../../lib/catalog-store";
 import { DEFAULT_SHIPPING } from "../../lib/commerce";
 import type { Order } from "../../types";
-import { AdminField, ImageUploader, Panel, money, uid } from "./shared";
+import { AdminField, CollectionLinkPicker, ImageUploader, Panel, money, uid } from "./shared";
 import type { DisplayFn, UploadFn } from "./shared";
 
 type Mutator = (mutate: (draft: CatalogData) => void) => void;
@@ -458,7 +458,7 @@ export function AgesSection({
     >
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {groups.map((group, index) => (
-          <AgeCard key={group.id} group={group} index={index} total={groups.length} onSave={saveAge} onMove={move} onDelete={() => onDelete("age", group.label, group, (next) => { next.ageGroups = (next.ageGroups ?? []).filter((item) => item.id !== group.id); next.ageImages = next.ageGroups.map((item) => item.image); })} upload={upload} displayUrl={displayUrl} />
+          <AgeCard key={group.id} group={group} index={index} total={groups.length} collections={catalog.collections ?? []} onSave={saveAge} onMove={move} onDelete={() => onDelete("age", group.label, group, (next) => { next.ageGroups = (next.ageGroups ?? []).filter((item) => item.id !== group.id); next.ageImages = next.ageGroups.map((item) => item.image); })} upload={upload} displayUrl={displayUrl} />
         ))}
       </div>
     </Panel>
@@ -469,6 +469,7 @@ function AgeCard({
   group,
   index,
   total,
+  collections,
   onSave,
   onMove,
   onDelete,
@@ -478,6 +479,7 @@ function AgeCard({
   group: AgeGroup;
   index: number;
   total: number;
+  collections: CatalogData["collections"];
   onSave: (group: AgeGroup) => void;
   onMove: (index: number, direction: -1 | 1) => void;
   onDelete: () => void;
@@ -521,10 +523,21 @@ function AgeCard({
         </div>
       </div>
 
-      <div className="mt-3 grid gap-3">
-        <AdminField label="Link">
-          <input value={draft.href} onChange={(event) => setDraft({ ...draft, href: event.target.value })} className="field h-9" placeholder="/shop" />
-        </AdminField>
+      <div className="mt-3 block text-[11px] font-semibold text-navy/70">
+        <span className="block">Button link</span>
+        <span className="mt-0.5 block text-[10px] font-normal text-mauve">
+          Tick one collection. This list updates automatically when you add or edit collections.
+        </span>
+        <div className="mt-1.5">
+          <CollectionLinkPicker
+            value={draft.href}
+            collections={collections}
+            onChange={(href) => setDraft({ ...draft, href })}
+          />
+        </div>
+        {draft.href ? (
+          <span className="mt-1 block text-[10px] font-normal text-mauve">Links to {draft.href}</span>
+        ) : null}
       </div>
 
       <div className="mt-3">

@@ -244,6 +244,44 @@ export function AdminField({
   );
 }
 
+export function CollectionLinkPicker({
+  value,
+  collections,
+  onChange,
+  allowClear = false,
+}: {
+  value: string;
+  collections: { name: string; slug: string }[];
+  onChange: (href: string) => void;
+  allowClear?: boolean;
+}) {
+  const options = [{ name: "Shop all", slug: "" }, ...collections];
+  return (
+    <div className="grid max-h-44 gap-1 overflow-y-auto rounded-xl border border-line bg-white p-2 sm:grid-cols-2">
+      {options.map((option) => {
+        const href = option.slug ? `/collections/${option.slug}` : "/shop";
+        const checked = (value || "/shop") === href;
+        return (
+          <label
+            key={option.slug || "shop-all"}
+            className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
+              checked ? "bg-blush text-plum" : "text-navy/80 hover:bg-sand"
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={() => onChange(checked ? (allowClear ? "" : "/shop") : href)}
+              className="size-3.5 shrink-0 accent-berry"
+            />
+            <span className="truncate">{option.name}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Toggle({
   checked,
   onChange,

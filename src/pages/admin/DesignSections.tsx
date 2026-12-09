@@ -17,7 +17,7 @@ import type { Banner, Category, Collection, ContactInfo, InstagramFeedItem } fro
 import type { AgeGroup, CatalogData, TrashKind } from "../../lib/catalog-store";
 import { InstagramMedia } from "../../components/InstagramMedia";
 import { isInstagramUrl } from "../../lib/instagram";
-import { AdminField, ImageUploader, Panel, clone, uid, toEmbedUrl } from "./shared";
+import { AdminField, CollectionLinkPicker, ImageUploader, Panel, clone, uid, toEmbedUrl } from "./shared";
 import type { DisplayFn, UploadFn } from "./shared";
 
 type Mutator = (mutate: (draft: CatalogData) => void) => void;
@@ -188,27 +188,13 @@ function BannerCard({
           <span className="mt-0.5 block text-[10px] font-normal text-mauve">
             Tick one collection. This list updates automatically when you add or edit collections.
           </span>
-          <div className="mt-1.5 grid max-h-44 gap-1 overflow-y-auto rounded-xl border border-line bg-white p-2 sm:grid-cols-2">
-            {[{ name: "Shop all", slug: "" }, ...collections].map((option) => {
-              const href = option.slug ? `/collections/${option.slug}` : "/shop";
-              const checked = (draft.ctaHref || "/shop") === href;
-              return (
-                <label
-                  key={option.slug || "shop-all"}
-                  className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
-                    checked ? "bg-blush text-plum" : "text-navy/80 hover:bg-sand"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => setDraft({ ...draft, ctaHref: checked ? "" : href })}
-                    className="size-3.5 shrink-0 accent-berry"
-                  />
-                  <span className="truncate">{option.name}</span>
-                </label>
-              );
-            })}
+          <div className="mt-1.5">
+            <CollectionLinkPicker
+              value={draft.ctaHref ?? ""}
+              collections={collections}
+              onChange={(href) => setDraft({ ...draft, ctaHref: href })}
+              allowClear
+            />
           </div>
           {draft.ctaHref ? (
             <span className="mt-1 block text-[10px] font-normal text-mauve">Links to {draft.ctaHref}</span>
