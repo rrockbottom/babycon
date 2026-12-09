@@ -101,7 +101,7 @@ export function CartDrawer() {
                     navigate("/checkout");
                   }}
                 >
-                  Checkout
+                  Buy Now
                 </button>
                 <Link to="/cart" onClick={() => setDrawerOpen(false)} className="btn btn-outline w-full">
                   View bag

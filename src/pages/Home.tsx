@@ -291,7 +291,7 @@ export function Home() {
                     />
                   </span>
                   <span className="mt-2.5 text-[12px] font-bold uppercase leading-tight tracking-[0.06em] text-black sm:text-[13px]">{age.label}</span>
-                  {age.sub ? <span className="mt-0.5 text-[12px] font-medium leading-tight text-[#514047] sm:text-[12px] lg:text-[13px]">{age.sub}</span> : null}
+                  {age.sub ? <span className="mt-0.5 text-[13px] font-medium leading-tight text-[#514047] sm:text-[13px] lg:text-[14px]">{age.sub}</span> : null}
                 </Link>
               ))}
             </div>

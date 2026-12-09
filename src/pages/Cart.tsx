@@ -101,7 +101,7 @@ export function Cart() {
             </p>
           )}
           <button onClick={() => navigate("/checkout")} className="btn btn-primary mt-4 w-full">
-            Checkout <ArrowRight className="size-4" />
+            Buy Now <ArrowRight className="size-4" />
           </button>
           <p className="mt-3 text-center text-[10px] text-mauve">
             Secure payments · UPI, cards & net banking
