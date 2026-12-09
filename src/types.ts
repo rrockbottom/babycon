@@ -107,6 +107,8 @@ export type Order = {
   status: string;
   paymentMethod: string;
   paymentStatus?: "PENDING" | "PAID" | "REFUNDED";
+  razorpayOrderId?: string | null;
+  razorpayPaymentId?: string | null;
   receiptNumber?: string;
   items?: OrderItem[];
   createdAt: string;

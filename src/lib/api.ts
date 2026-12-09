@@ -221,12 +221,37 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
       return { ok: true } as T;
     }
     if (pathname === "/api/checkout/razorpay") {
-      const { amount } = await bodyOf<{ amount?: number }>(init);
+      const payload = await bodyOf<{ amount?: number }>(init);
+      const rawBody = init?.body as string | undefined;
+      if (rawBody) {
+        try {
+          const response = await fetch("/api/checkout/razorpay", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: rawBody,
+          });
+          const type = response.headers.get("content-type") ?? "";
+          if (type.includes("application/json")) {
+            const data = (await response.json()) as { error?: string };
+            if (response.ok) return data as T;
+            if (response.status !== 404 && response.status !== 405 && response.status !== 501) {
+              throw new Error(data?.error ?? "Online payment could not be started.");
+            }
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "";
+          if (message && !/failed to fetch|network|load failed|fetch failed/i.test(message)) {
+            throw error;
+          }
+          // Static preview / offline: keep the demo payment flow working.
+        }
+      }
       return {
         mock: true,
         id: uid("order_mock"),
-        amount: Math.round(Number(amount ?? 0) * 100),
+        amount: Math.round(Number(payload.amount ?? 0) * 100),
         currency: "INR",
+        keyId: null,
       } as T;
     }
     if (pathname === "/api/orders") {

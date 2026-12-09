@@ -24,6 +24,8 @@ interface Env {
   CLOUDINARY_UPLOAD_PRESET?: string;
   ADMIN_PASSWORD?: string;
   AUTH_SECRET?: string;
+  RAZORPAY_KEY_ID?: string;
+  RAZORPAY_KEY_SECRET?: string;
 }
 
 type CloudinaryConfig = {
@@ -100,6 +102,13 @@ async function ensureSchema(sql: Sql) {
           id text PRIMARY KEY,
           data jsonb NOT NULL,
           created_at timestamptz NOT NULL DEFAULT now()
+        )
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS "AppSecret" (
+          id text PRIMARY KEY,
+          data jsonb NOT NULL,
+          updated_at timestamptz NOT NULL DEFAULT now()
         )
       `;
     })().catch((error) => {
@@ -273,6 +282,357 @@ function cloudinaryConfigured(env: Env) {
   return Boolean(cloudName && (cloudinaryConfig(env) || cloudinaryPreset(env)));
 }
 
+// ---------------------------------------------------------------------------
+// Razorpay (online payments)
+// ---------------------------------------------------------------------------
+
+type RazorpayConfig = {
+  keyId: string;
+  keySecret: string;
+  source: "env" | "database";
+};
+
+const RAZORPAY_SECRET_ID = "razorpay";
+
+async function envRazorpayConfig(env: Env): Promise<RazorpayConfig | null> {
+  const keyId = env.RAZORPAY_KEY_ID?.trim();
+  const keySecret = env.RAZORPAY_KEY_SECRET?.trim();
+  if (keyId && keySecret) return { keyId, keySecret, source: "env" };
+  return null;
+}
+
+async function storedRazorpayConfig(sql: Sql): Promise<RazorpayConfig | null> {
+  try {
+    await ensureSchema(sql);
+    const rows = (await sql`
+      SELECT data FROM "AppSecret" WHERE id = ${RAZORPAY_SECRET_ID} LIMIT 1
+    `) as { data: unknown }[];
+    const data = rows[0]?.data as { keyId?: unknown; keySecret?: unknown } | undefined;
+    const keyId = typeof data?.keyId === "string" ? data.keyId.trim() : "";
+    const keySecret = typeof data?.keySecret === "string" ? data.keySecret.trim() : "";
+    if (keyId && keySecret) return { keyId, keySecret, source: "database" };
+  } catch {
+    // The secrets table may not exist yet.
+  }
+  return null;
+}
+
+async function getRazorpayConfig(env: Env, sql: Sql | null): Promise<RazorpayConfig | null> {
+  return (await envRazorpayConfig(env)) ?? (sql ? storedRazorpayConfig(sql) : null);
+}
+
+function razorpayAuthHeader(config: { keyId: string; keySecret: string }) {
+  return `Basic ${btoa(`${config.keyId}:${config.keySecret}`)}`;
+}
+
+async function hmacSha256Hex(secret: string, message: string) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function safeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let index = 0; index < a.length; index += 1) {
+    diff |= a.charCodeAt(index) ^ b.charCodeAt(index);
+  }
+  return diff === 0;
+}
+
+type RazorpayProof = {
+  razorpay_order_id?: unknown;
+  razorpay_payment_id?: unknown;
+  razorpay_signature?: unknown;
+};
+
+type VerifiedPayment =
+  | { ok: true; orderId: string; paymentId: string }
+  | { ok: false; error: string };
+
+async function verifyRazorpayPayment(
+  env: Env,
+  sql: Sql | null,
+  proof: RazorpayProof | null | undefined,
+  expectedTotal: number,
+): Promise<VerifiedPayment> {
+  const config = await getRazorpayConfig(env, sql);
+  if (!config) {
+    return { ok: false, error: "Online payments are not set up yet. Please choose Cash on Delivery." };
+  }
+
+  const orderId = typeof proof?.razorpay_order_id === "string" ? proof.razorpay_order_id : "";
+  const paymentId = typeof proof?.razorpay_payment_id === "string" ? proof.razorpay_payment_id : "";
+  const signature = typeof proof?.razorpay_signature === "string" ? proof.razorpay_signature : "";
+  if (!orderId || !paymentId || !signature) {
+    return { ok: false, error: "We could not confirm your payment. Please try again." };
+  }
+
+  const expectedSignature = await hmacSha256Hex(config.keySecret, `${orderId}|${paymentId}`);
+  if (!safeEqual(expectedSignature, signature)) {
+    return {
+      ok: false,
+      error: "Payment verification failed. Please contact us if money was deducted.",
+    };
+  }
+
+  try {
+    const response = await fetch(
+      `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`,
+      { headers: { authorization: razorpayAuthHeader(config) } },
+    );
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: "Could not reach Razorpay to confirm the payment. Please try again.",
+      };
+    }
+    const payment = (await response.json()) as {
+      order_id?: string;
+      amount?: number;
+      currency?: string;
+      status?: string;
+    };
+    if (payment.order_id !== orderId) {
+      return { ok: false, error: "Payment details did not match your order." };
+    }
+    if (payment.status !== "captured" && payment.status !== "authorized") {
+      return { ok: false, error: "Your payment was not completed. Please try again." };
+    }
+    const expectedPaise = Math.round(Math.max(0, expectedTotal) * 100);
+    if (Number(payment.amount) !== expectedPaise) {
+      return {
+        ok: false,
+        error: "The paid amount did not match your order total. Please contact us.",
+      };
+    }
+    return { ok: true, orderId, paymentId };
+  } catch {
+    return {
+      ok: false,
+      error: "Could not reach Razorpay to confirm the payment. Please try again.",
+    };
+  }
+}
+
+function priceCartItems(
+  catalog: WorkerCatalog,
+  items: OrderLineInput[],
+  couponCodeRaw: unknown,
+) {
+  const lines: { product: WorkerProduct; quantity: number }[] = [];
+  for (const raw of items) {
+    const product = catalog.products?.find((entry) => entry.id === raw.productId);
+    if (!product) continue;
+    lines.push({
+      product,
+      quantity: Math.max(1, Math.floor(Number(raw.quantity) || 1)),
+    });
+  }
+  if (!lines.length) return null;
+
+  const subtotal = lines.reduce(
+    (sum, line) => sum + (Number(line.product.price) || 0) * line.quantity,
+    0,
+  );
+  const shipping = shippingFor(subtotal, catalog.shipping);
+  const coupon = catalog.coupon;
+  const couponCode =
+    typeof couponCodeRaw === "string" ? couponCodeRaw.trim().toUpperCase() : "";
+  const discount =
+    coupon &&
+    coupon.active &&
+    coupon.code &&
+    couponCode === String(coupon.code).trim().toUpperCase()
+      ? Math.min(Number(coupon.amount) || 0, subtotal)
+      : 0;
+  const total = Math.max(0, subtotal + shipping - discount);
+  return { lines, subtotal, shipping, discount, total };
+}
+
+async function handleRazorpayCreate(request: Request, env: Env) {
+  if (request.method !== "POST") {
+    return json({ error: "Method not allowed" }, 405, { allow: "POST" });
+  }
+  const sql = getSql(env);
+  if (!sql) return json({ error: "Ordering is not available right now." }, 503);
+
+  let payload: { items?: OrderLineInput[]; couponCode?: unknown };
+  try {
+    payload = (await request.json()) as typeof payload;
+  } catch {
+    return json({ error: "Invalid payment request." }, 400);
+  }
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  if (!items.length) return json({ error: "Your bag is empty." }, 400);
+
+  const config = await getRazorpayConfig(env, sql);
+  if (!config) {
+    return json(
+      { error: "Online payments are not set up yet. Please choose Cash on Delivery." },
+      503,
+    );
+  }
+
+  try {
+    const stored = (await readCatalogDocument(sql)) as WorkerCatalog | null;
+    if (!stored || !Array.isArray(stored.products)) {
+      return json({ error: "The live catalog is unavailable. Please try again." }, 503);
+    }
+    const catalog = normalizeWorkerCatalog(stored);
+    const priced = priceCartItems(catalog, items, payload.couponCode);
+    if (!priced) return json({ error: "No valid products in the bag." }, 400);
+
+    // Reject before taking money if any piece is already unavailable.
+    const shortages: { productId: string; name: string; size: string; color: string; available: number; requested: number }[] = [];
+    for (const raw of items) {
+      const product = catalog.products.find((entry) => entry.id === raw.productId);
+      if (!product) continue;
+      const quantity = Math.max(1, Math.floor(Number(raw.quantity) || 1));
+      const size = typeof raw.size === "string" ? raw.size : "";
+      const color = typeof raw.color === "string" ? raw.color : "";
+      const available = variantAvailable(
+        {
+          stock: Number(product.stock) || 0,
+          sizes: Array.isArray(product.sizes) ? product.sizes : [],
+          colors: Array.isArray(product.colors) ? product.colors : [],
+          variantStock: product.variantStock,
+        },
+        size,
+        color,
+      );
+      if (available < quantity) {
+        shortages.push({
+          productId: String(product.id ?? ""),
+          name: String(product.name ?? "Item"),
+          size,
+          color,
+          available,
+          requested: quantity,
+        });
+      }
+    }
+    if (shortages.length) {
+      return json(
+        {
+          error: "Some pieces just sold out. Please update your bag and try again.",
+          shortages,
+        },
+        409,
+      );
+    }
+
+    const receipt = `BC-${Date.now().toString(36).toUpperCase()}`.slice(0, 40);
+    const response = await fetch("https://api.razorpay.com/v1/orders", {
+      method: "POST",
+      headers: {
+        authorization: razorpayAuthHeader(config),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        amount: Math.round(priced.total * 100),
+        currency: "INR",
+        receipt,
+        notes: { source: "babycon-storefront" },
+      }),
+    });
+    const order = (await response.json().catch(() => null)) as
+      | { id?: string; amount?: number; currency?: string; error?: { description?: string } }
+      | null;
+    if (!response.ok || !order?.id) {
+      return json(
+        { error: order?.error?.description ?? `Razorpay responded with ${response.status}.` },
+        502,
+      );
+    }
+    return json({
+      mock: false,
+      id: order.id,
+      amount: Number(order.amount) || Math.round(priced.total * 100),
+      currency: order.currency ?? "INR",
+      keyId: config.keyId,
+      total: priced.total,
+    });
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : String(error) }, 500);
+  }
+}
+
+async function handleAdminPayments(request: Request, env: Env) {
+  if (!(await isAuthorized(request, env))) return json({ error: "Unauthorized" }, 401);
+  const sql = getSql(env);
+  const envConfig = await envRazorpayConfig(env);
+
+  if (request.method === "GET") {
+    const config = envConfig ?? (sql ? await storedRazorpayConfig(sql) : null);
+    return json({
+      configured: Boolean(config),
+      keyId: config?.keyId ?? null,
+      source: config?.source ?? null,
+      canEdit: !envConfig,
+    });
+  }
+
+  if (request.method !== "PUT" && request.method !== "POST") {
+    return json({ error: "Method not allowed" }, 405, { allow: "GET, PUT" });
+  }
+  if (!sql) return json({ error: "The database is not configured." }, 503);
+  if (envConfig) {
+    return json({ error: "Razorpay keys are managed by the server environment." }, 409);
+  }
+
+  let payload: { keyId?: unknown; keySecret?: unknown };
+  try {
+    payload = (await request.json()) as typeof payload;
+  } catch {
+    return json({ error: "Invalid request." }, 400);
+  }
+  const keyId = typeof payload.keyId === "string" ? payload.keyId.trim() : "";
+  const keySecret = typeof payload.keySecret === "string" ? payload.keySecret.trim() : "";
+
+  await ensureSchema(sql);
+
+  if (!keyId) {
+    // An empty Key ID disables online payments.
+    await sql`DELETE FROM "AppSecret" WHERE id = ${RAZORPAY_SECRET_ID}`;
+    return json({ ok: true, configured: false, keyId: null });
+  }
+  if (!keyId.startsWith("rzp_")) {
+    return json({ error: "That does not look like a Razorpay Key ID. It usually starts with rzp_." }, 400);
+  }
+
+  const existing = await storedRazorpayConfig(sql);
+  const secret = keySecret || existing?.keySecret || "";
+  if (!secret) {
+    return json({ error: "Add the Razorpay Key Secret to finish linking the account." }, 400);
+  }
+
+  // Confirm the key pair works before saving it.
+  try {
+    const probe = await fetch("https://api.razorpay.com/v1/orders?count=1", {
+      headers: { authorization: razorpayAuthHeader({ keyId, keySecret: secret }) },
+    });
+    if (probe.status === 401) {
+      return json({ error: "Razorpay rejected these keys. Check the Key ID and Key Secret." }, 400);
+    }
+  } catch {
+    // Network hiccup — keep going and let the first payment surface any problem.
+  }
+
+  await sql`
+    INSERT INTO "AppSecret" (id, data, updated_at)
+    VALUES (${RAZORPAY_SECRET_ID}, ${JSON.stringify({ keyId, keySecret: secret })}::jsonb, now())
+    ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()
+  `;
+  return json({ ok: true, configured: true, keyId });
+}
+
 async function sha1Hex(value: string) {
   const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -292,6 +652,8 @@ async function handleHealth(env: Env) {
     }
   }
 
+  const razorpay = await getRazorpayConfig(env, sql);
+
   return json({
     ok: Boolean(sql) && reachable && cloudinaryConfigured(env),
     database: {
@@ -303,6 +665,11 @@ async function handleHealth(env: Env) {
       configured: cloudinaryConfigured(env),
       cloudName: cloudinaryCloudName(env) || null,
       unsignedPreset: Boolean(cloudinaryPreset(env)),
+    },
+    razorpay: {
+      configured: Boolean(razorpay),
+      keyId: razorpay?.keyId ?? null,
+      source: razorpay?.source ?? null,
     },
     adminPasswordConfigured: Boolean(env.ADMIN_PASSWORD?.trim()),
     time: new Date().toISOString(),
@@ -624,6 +991,7 @@ async function handleCreateOrder(request: Request, env: Env) {
     items?: OrderLineInput[];
     paymentMethod?: unknown;
     couponCode?: unknown;
+    payment?: RazorpayProof | null;
   };
   try {
     payload = (await request.json()) as typeof payload;
@@ -737,6 +1105,20 @@ async function handleCreateOrder(request: Request, env: Env) {
         : 0;
     const total = Math.max(0, subtotal + shipping - discount);
     const paymentMethod = payload.paymentMethod === "RAZORPAY" ? "RAZORPAY" : "COD";
+
+    // Online payments must be verified with Razorpay before we confirm an
+    // order. This prevents a "paid" order from being created without money.
+    let paymentStatus: "PENDING" | "PAID" = "PENDING";
+    let razorpayOrderId: string | null = null;
+    let razorpayPaymentId: string | null = null;
+    if (paymentMethod === "RAZORPAY") {
+      const verified = await verifyRazorpayPayment(env, sql, payload.payment, total);
+      if (!verified.ok) return json({ error: verified.error }, 402);
+      paymentStatus = "PAID";
+      razorpayOrderId = verified.orderId;
+      razorpayPaymentId = verified.paymentId;
+    }
+
     const customer = payload.customer ?? {};
     const now = new Date();
     const stamp = String(now.getTime()).slice(-6);
@@ -754,9 +1136,11 @@ async function handleCreateOrder(request: Request, env: Env) {
       shipping,
       discount,
       total,
-      status: paymentMethod === "COD" ? "CONFIRMED" : "PENDING",
+      status: "CONFIRMED",
       paymentMethod,
-      paymentStatus: paymentMethod === "COD" ? "PENDING" : "PAID",
+      paymentStatus,
+      razorpayOrderId,
+      razorpayPaymentId,
       receiptNumber: `RCPT-${now.getFullYear()}-${stamp}`,
       items: lines.map((line) => ({
         productId: line.product.id,
@@ -1183,6 +1567,10 @@ export default {
       return json({ error: "Method not allowed" }, 405, { allow: "GET" });
     }
 
+    if (url.pathname === "/api/checkout/razorpay") {
+      return handleRazorpayCreate(request, env);
+    }
+
     if (url.pathname === "/api/orders") {
       return handleCreateOrder(request, env);
     }
@@ -1236,6 +1624,10 @@ export default {
       const id = decodeURIComponent(url.pathname.slice("/api/admin/orders/".length));
       if (request.method === "DELETE") return handleAdminOrderDelete(request, env, id);
       return json({ error: "Method not allowed" }, 405, { allow: "DELETE" });
+    }
+
+    if (url.pathname === "/api/admin/payments") {
+      return handleAdminPayments(request, env);
     }
 
     if (url.pathname === "/api/admin/storage") {

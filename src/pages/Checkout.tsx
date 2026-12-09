@@ -2,6 +2,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Lock, Tag } from "lucide-react";
 import { api, money } from "../lib/api";
+import { payWithRazorpay, type RazorpaySuccess } from "../lib/razorpay";
 import { useShop } from "../store/shop";
 import { getShippingConfig, loadCatalog, refreshCatalog } from "../lib/catalog-store";
 import { shippingFor } from "../lib/commerce";
@@ -88,32 +89,58 @@ export function Checkout() {
     setBusy(true);
     setError("");
     try {
+      const checkoutItems = cart.map((item) => ({
+        productId: item.productId,
+        quantity: item.qty,
+        size: item.size,
+        color: item.color,
+      }));
+
+      let paymentProof: RazorpaySuccess | null = null;
       if (payment === "RAZORPAY") {
         setStep("Creating secure payment...");
-        const intent = await api<{ id: string; mock: boolean }>("/api/checkout/razorpay", {
+        const intent = await api<{
+          id: string;
+          mock: boolean;
+          amount?: number;
+          currency?: string;
+          keyId?: string | null;
+        }>("/api/checkout/razorpay", {
           method: "POST",
-          body: JSON.stringify({ amount: total }),
+          body: JSON.stringify({
+            items: checkoutItems,
+            couponCode: couponApplied?.code ?? null,
+            amount: total,
+          }),
         });
-        if (!intent.mock) {
-          setStep("Opening Razorpay...");
-        } else {
+
+        if (intent.mock || !intent.keyId) {
+          // Offline/demo mode (no Razorpay keys reachable from this device).
           setStep("Demo payment approved...");
+        } else {
+          setStep("Opening Razorpay...");
+          paymentProof = await payWithRazorpay({
+            keyId: intent.keyId,
+            orderId: intent.id,
+            amount: Number(intent.amount) || Math.round(total * 100),
+            name: form.name,
+            email: form.email,
+            phone: form.phone,
+            description: `Babycon · ${cart.length} item${cart.length === 1 ? "" : "s"}`,
+          });
         }
       }
+
       setStep("Placing your order...");
       const order = await api<OrderResult>("/api/orders", {
         method: "POST",
         body: JSON.stringify({
           customer: form,
           paymentMethod: payment,
+          payment: paymentProof,
           couponCode: couponApplied?.code ?? null,
           discount,
-          items: cart.map((item) => ({
-            productId: item.productId,
-            quantity: item.qty,
-            size: item.size,
-            color: item.color,
-          })),
+          items: checkoutItems,
         }),
       });
 
@@ -199,7 +226,7 @@ export function Checkout() {
             <div className="mt-3 grid gap-2">
               {[
                 { id: "COD", title: "Cash on delivery", note: "Pay when your parcel arrives" },
-                { id: "RAZORPAY", title: "Pay online (Razorpay)", note: "UPI, cards, net banking - demo mode" },
+                { id: "RAZORPAY", title: "Pay online (Razorpay)", note: "UPI, cards and net banking — secure" },
               ].map((option) => (
                 <label
                   key={option.id}

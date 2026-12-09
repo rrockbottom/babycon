@@ -28,8 +28,8 @@ Postgres and Cloudinary.
 - Product pages with image gallery, size/color variants, stock, reviews and
   related products.
 - Cart and wishlist persisted in `localStorage`; slide-out cart drawer.
-- Checkout with COD or Razorpay (demo mode), coupon support, server-priced
-  shipping and free-shipping threshold.
+- Checkout with COD or Razorpay, coupon support, server-priced shipping and
+  free-shipping threshold.
 - Order confirmation, printable receipt and order tracking by order number,
   order ID or email.
 - Demo customer accounts and order history stored in the browser.
@@ -174,9 +174,24 @@ The theme lives in `src/styles.css`:
 Headings use Fraunces, body copy uses Quicksand. The look is rounded, airy and
 editorial, with blush gradients, doodles and soft product cards.
 
+## Payments (Razorpay)
+
+Online payments are linked from **Admin → Payments** by pasting the Razorpay
+**Key ID** and **Key Secret** from
+[dashboard.razorpay.com/app/keys](https://dashboard.razorpay.com/app/keys).
+
+1. The storefront asks the Worker to create a Razorpay order; the amount is
+   recomputed on the server, so the browser cannot change the price.
+2. Razorpay Checkout collects the payment.
+3. The Worker verifies the HMAC signature **and** fetches the payment from
+   Razorpay to confirm the amount before an order is marked `PAID`.
+
+The keys can also be supplied as Worker secrets (`RAZORPAY_KEY_ID`,
+`RAZORPAY_KEY_SECRET`); secrets take priority over keys saved in the admin
+panel. Cash on Delivery continues to work whether or not Razorpay is linked.
+
 ## Notes
 
-- Payments are demo-only: COD works end to end, Razorpay returns a mock approval.
 - Customer accounts, cart, wishlist and newsletter signups live in the browser.
 - If the live catalog is unavailable, the app falls back to
   `data/catalog.json`.
