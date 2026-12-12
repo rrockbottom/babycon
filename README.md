@@ -28,7 +28,7 @@ Postgres and Cloudinary.
 - Product pages with image gallery, size/color variants, stock, reviews and
   related products.
 - Cart and wishlist persisted in `localStorage`; slide-out cart drawer.
-- Checkout with COD or Razorpay, coupon support, server-priced shipping and
+- Checkout with Razorpay online payment, coupon support, server-priced shipping and
   free-shipping threshold.
 - Order confirmation, printable receipt and order tracking by order number,
   order ID or email.
@@ -187,7 +187,9 @@ checkout shows Cash on Delivery and asks the customer to use it.
 3. The Worker verifies the HMAC signature **and** fetches the payment from
    Razorpay to confirm the amount before an order is marked `PAID`.
 
-Cash on Delivery continues to work whether or not Razorpay is configured.
+Cash on Delivery is no longer offered at storefront checkout. Until Razorpay is
+configured, checkout shows online payment as “activation in progress” and the
+place-order button stays disabled.
 
 ## Notes
 

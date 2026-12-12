@@ -47,7 +47,7 @@ export function Checkout() {
     state: "",
     pincode: "",
   });
-  const [payment, setPayment] = useState<"COD" | "RAZORPAY">("COD");
+  const [payment] = useState<"COD" | "RAZORPAY">("RAZORPAY");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [step, setStep] = useState("");
@@ -75,10 +75,6 @@ export function Checkout() {
       .catch(() => setOnlineReady(null));
   }, []);
 
-  useEffect(() => {
-    if (onlineReady === false && payment === "RAZORPAY") setPayment("COD");
-  }, [onlineReady, payment]);
-
   const shipping = shippingFor(subtotal, shippingConfig);
   const discount = couponApplied ? Math.min(couponApplied.amount, subtotal) : 0;
   const total = Math.max(0, subtotal + shipping - discount);
@@ -103,7 +99,7 @@ export function Checkout() {
     setBusy(true);
     setError("");
     if (payment === "RAZORPAY" && onlineReady === false) {
-      setError("Online payments are not set up yet. Please choose Cash on Delivery.");
+      setError("Online payment is being activated. Please check back shortly.");
       setBusy(false);
       return;
     }
@@ -243,44 +239,37 @@ export function Checkout() {
           <section className="rounded-2xl border border-line bg-white p-5">
             <h2 className="text-lg text-plum">Payment</h2>
             <div className="mt-3 grid gap-2">
-              {[
-                { id: "COD", title: "Cash on delivery", note: "Pay when your parcel arrives", disabled: false },
-                {
-                  id: "RAZORPAY",
-                  title: "Pay online (Razorpay)",
-                  note:
-                    onlineReady === false
-                      ? "Coming soon — please pay by cash for now"
-                      : "UPI, cards and net banking — secure",
-                  disabled: onlineReady === false,
-                },
-              ].map((option) => (
-                <label
-                  key={option.id}
-                  className={`flex items-start gap-3 rounded-xl border p-3 transition ${
-                    option.disabled
-                      ? "cursor-not-allowed border-line opacity-60"
-                      : payment === option.id
-                        ? "cursor-pointer border-berry bg-blush/50"
-                        : "cursor-pointer border-line"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="payment"
-                    value={option.id}
-                    checked={payment === option.id}
-                    disabled={option.disabled}
-                    onChange={() => setPayment(option.id as "COD" | "RAZORPAY")}
-                    className="mt-1 accent-berry"
-                  />
-                  <span>
-                    <span className="block text-sm font-semibold text-navy">{option.title}</span>
-                    <span className="block text-[11px] text-mauve">{option.note}</span>
+              <label
+                className={`flex items-start gap-3 rounded-xl border p-3 transition ${
+                  onlineReady === false
+                    ? "cursor-not-allowed border-line opacity-60"
+                    : "cursor-pointer border-berry bg-blush/50"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="payment"
+                  value="RAZORPAY"
+                  checked
+                  readOnly
+                  disabled={onlineReady === false}
+                  className="mt-1 accent-berry"
+                />
+                <span>
+                  <span className="block text-sm font-semibold text-navy">Pay online (Razorpay)</span>
+                  <span className="block text-[11px] text-mauve">
+                    {onlineReady === false
+                      ? "Activation in progress — online checkout opens once Razorpay is live"
+                      : "UPI, cards and net banking — secure"}
                   </span>
-                </label>
-              ))}
+                </span>
+              </label>
             </div>
+            {onlineReady === false ? (
+              <p className="mt-3 rounded-lg bg-blush/60 px-3 py-2 text-[11px] font-medium text-plum">
+                Payments are being activated. Please check back in a little while to place your order.
+              </p>
+            ) : null}
           </section>
         </div>
 
@@ -336,7 +325,7 @@ export function Checkout() {
             </div>
           </dl>
           {error && <p className="mt-3 rounded-lg bg-berry/10 px-3 py-2 text-[11px] text-berry">{error}</p>}
-          <button type="submit" disabled={busy} className="btn btn-primary mt-4 w-full disabled:opacity-60">
+          <button type="submit" disabled={busy || onlineReady === false} className="btn btn-primary mt-4 w-full disabled:opacity-60">
             <Lock className="size-3.5" /> {busy ? step || "Please wait..." : `Place order - ${money.format(total)}`}
           </button>
           <p className="mt-3 text-center text-[10px] text-mauve">
