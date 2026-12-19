@@ -202,6 +202,7 @@ export const defaultContact: ContactInfo = {
   instagram: "https://instagram.com",
   facebook: "https://facebook.com",
   youtube: "https://youtube.com",
+  googleReviewUrl: "https://g.page/r/Cd2xQzV_eBJtEAE/review",
   shippingPolicy:
     "Orders are packed and dispatched within 24–48 hours, Monday to Saturday. Delivery usually takes 3–7 working days across India. Shipping is ₹79 per order, and orders above ₹1,999 ship free. Tracking details are sent by email and WhatsApp once your parcel leaves our studio.",
   returnsPolicy:

@@ -1,11 +1,12 @@
-﻿import { useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCircle2, Clock, Download, MapPin, Package, Search, Truck } from "lucide-react";
-import { money } from "../lib/api";
+import { CheckCircle2, Clock, Download, MapPin, Package, Search, Star, Truck } from "lucide-react";
+import { api, money } from "../lib/api";
+import { defaultContact, resolveContact } from "../lib/contact";
 import { downloadOrderReceipt } from "../lib/receipt";
 import { mergeOrders } from "../lib/orders-server";
 import { readOrders } from "./admin/shared";
-import type { Order } from "../types";
+import type { ContactInfo, Order } from "../types";
 
 const steps = ["PENDING", "CONFIRMED", "PACKED", "SHIPPED", "DELIVERED"];
 
@@ -38,6 +39,13 @@ export function TrackOrder() {
   const [submitted, setSubmitted] = useState("");
   const [orders, setOrders] = useState<Order[]>(() => readOrders());
   const [searching, setSearching] = useState(false);
+  const [reviewUrl, setReviewUrl] = useState(defaultContact.googleReviewUrl);
+
+  useEffect(() => {
+    api<ContactInfo>("/api/contact")
+      .then((info) => setReviewUrl(resolveContact(info).googleReviewUrl))
+      .catch(() => setReviewUrl(defaultContact.googleReviewUrl));
+  }, []);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -111,7 +119,9 @@ export function TrackOrder() {
         <div className="mt-8 space-y-5">
           {list.map((order) => {
             const idx = statusIndex(order.status || "PENDING");
-            const cancelled = (order.status || "").toUpperCase() === "CANCELLED";
+            const status = (order.status || "").toUpperCase();
+            const cancelled = status === "CANCELLED";
+            const delivered = status === "DELIVERED";
             return (
               <div key={order.id} className="rounded-2xl border border-line bg-white p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -165,6 +175,27 @@ export function TrackOrder() {
                         </li>
                       ))}
                     </ul>
+                  </div>
+                ) : null}
+
+                {delivered && reviewUrl.trim() ? (
+                  <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-[#fbe3b5] bg-[linear-gradient(120deg,#fff8e8,#fff1f6)] p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-2 text-sm font-semibold text-navy">
+                        <Star className="size-4 shrink-0 fill-[#f6b73c] text-[#f6b73c]" /> How did we do?
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-mauve">
+                        Loved your Babycon order? A quick Google review means a lot to our small team.
+                      </p>
+                    </div>
+                    <a
+                      href={reviewUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-primary h-9 shrink-0 px-4 text-xs"
+                    >
+                      <Star className="size-3.5" /> Leave a Google review
+                    </a>
                   </div>
                 ) : null}
 

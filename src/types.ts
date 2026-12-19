@@ -110,6 +110,7 @@ export type Order = {
   razorpayOrderId?: string | null;
   razorpayPaymentId?: string | null;
   receiptNumber?: string;
+  reviewEmailSentAt?: string;
   items?: OrderItem[];
   createdAt: string;
 };
@@ -132,6 +133,7 @@ export type ContactInfo = {
   instagram: string;
   facebook: string;
   youtube: string;
+  googleReviewUrl: string;
   shippingPolicy: string;
   returnsPolicy: string;
 };

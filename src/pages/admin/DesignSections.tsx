@@ -612,6 +612,7 @@ export function ContactSection({
     { key: "instagram", label: "Instagram link", placeholder: "https://instagram.com/babycon" },
     { key: "facebook", label: "Facebook link", placeholder: "https://facebook.com/babycon" },
     { key: "youtube", label: "YouTube link", placeholder: "https://youtube.com/@babycon" },
+    { key: "googleReviewUrl", label: "Google review link", hint: "Used by the storefront review buttons and delivery review emails", placeholder: "https://g.page/r/.../review" },
   ];
 
   const policyFields: { key: "shippingPolicy" | "returnsPolicy"; label: string; hint: string }[] = [
@@ -638,7 +639,7 @@ export function ContactSection({
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.1fr_0.9fr]">
       <Panel
         title="Contact us"
-        subtitle="These details power the Contact page, footer links, WhatsApp button and the shipping & returns policy."
+        subtitle="These details power the Contact page, footer links, WhatsApp button, Google review buttons and the shipping & returns policy."
         action={
           <button type="button" onClick={save} disabled={!dirty} className="btn btn-primary h-9 px-4 text-[11px] disabled:opacity-40">
             <Save className="size-3.5" /> Save contact
@@ -647,7 +648,7 @@ export function ContactSection({
       >
         <div className="grid gap-3 sm:grid-cols-2">
           {fields.map((field) => (
-            <AdminField key={field.key} label={field.label} hint={field.hint} className={field.key === "address" ? "sm:col-span-2" : ""}>
+            <AdminField key={field.key} label={field.label} hint={field.hint} className={field.key === "address" || field.key === "googleReviewUrl" ? "sm:col-span-2" : ""}>
               <input value={draft[field.key]} onChange={(event) => setDraft({ ...draft, [field.key]: event.target.value })} placeholder={field.placeholder} className="field h-10" />
             </AdminField>
           ))}
@@ -684,6 +685,7 @@ export function ContactSection({
             {draft.whatsapp ? <a href={draft.whatsapp} target="_blank" rel="noreferrer" className="btn btn-cerulean h-8 px-3 text-[10px]">WhatsApp</a> : null}
             {draft.instagram ? <a href={draft.instagram} target="_blank" rel="noreferrer" className="btn btn-outline h-8 px-3 text-[10px]"><AtSign className="size-3" /> Instagram</a> : null}
             {draft.facebook ? <a href={draft.facebook} target="_blank" rel="noreferrer" className="btn btn-outline h-8 px-3 text-[10px]"><ExternalLink className="size-3" /> Facebook</a> : null}
+            {draft.googleReviewUrl ? <a href={draft.googleReviewUrl} target="_blank" rel="noreferrer" className="btn btn-outline h-8 px-3 text-[10px]"><ExternalLink className="size-3" /> Google review</a> : null}
           </div>
         </div>
       </Panel>

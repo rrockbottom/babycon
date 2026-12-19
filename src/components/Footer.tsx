@@ -71,6 +71,9 @@ export function Footer() {
     ...(contact.facebook.trim()
       ? [{ label: "Facebook", href: contact.facebook, external: true }]
       : []),
+    ...(contact.googleReviewUrl.trim()
+      ? [{ label: "Write a Google review", href: contact.googleReviewUrl, external: true }]
+      : []),
   ];
 
   async function subscribe(event: React.FormEvent) {

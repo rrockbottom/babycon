@@ -26,6 +26,8 @@ interface Env {
   AUTH_SECRET?: string;
   RAZORPAY_KEY_ID?: string;
   RAZORPAY_KEY_SECRET?: string;
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
 }
 
 type CloudinaryConfig = {
@@ -575,6 +577,10 @@ async function handleHealth(env: Env) {
       source: razorpay?.source ?? null,
     },
     adminPasswordConfigured: Boolean(env.ADMIN_PASSWORD?.trim()),
+    email: {
+      configured: Boolean(env.RESEND_API_KEY?.trim()),
+      from: env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM,
+    },
     time: new Date().toISOString(),
   });
 }
@@ -1292,6 +1298,106 @@ async function handleAdminOrders(request: Request, env: Env) {
   }
 }
 
+const DEFAULT_GOOGLE_REVIEW_URL = "https://g.page/r/Cd2xQzV_eBJtEAE/review";
+const DEFAULT_EMAIL_FROM = "Babycon <onboarding@resend.dev>";
+
+type ReviewEmailResult = {
+  sent?: boolean;
+  skipped?: string;
+  error?: string;
+};
+
+function escapeHtml(value: string) {
+  return value.replace(
+    /[&<>"']/g,
+    (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
+  );
+}
+
+async function googleReviewUrlFor(sql: Sql): Promise<string> {
+  try {
+    const stored = (await readCatalogDocument(sql)) as WorkerCatalog | null;
+    const contact = stored?.contact as { googleReviewUrl?: unknown } | undefined;
+    const url = typeof contact?.googleReviewUrl === "string" ? contact.googleReviewUrl.trim() : "";
+    return url || DEFAULT_GOOGLE_REVIEW_URL;
+  } catch {
+    return DEFAULT_GOOGLE_REVIEW_URL;
+  }
+}
+
+async function sendReviewRequestEmail(
+  env: Env,
+  order: Record<string, unknown>,
+  sql: Sql,
+): Promise<ReviewEmailResult> {
+  const apiKey = env.RESEND_API_KEY?.trim();
+  if (!apiKey) return { skipped: "RESEND_API_KEY is not configured" };
+  const to = typeof order.email === "string" ? order.email.trim() : "";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return { skipped: "order has no customer email" };
+
+  const fullName = typeof order.customerName === "string" ? order.customerName.trim() : "";
+  const firstName = fullName.split(/\s+/)[0] || "";
+  const number = typeof order.number === "string" ? order.number.trim() : "";
+  const reviewUrl = await googleReviewUrlFor(sql);
+  const from = env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM;
+  const subject = number
+    ? `How was your Babycon order ${number}?`
+    : "How was your Babycon order?";
+  const safeUrl = escapeHtml(reviewUrl);
+  const safeName = escapeHtml(firstName);
+  const safeNumber = escapeHtml(number);
+
+  const html = `<!doctype html>
+<html><body style="margin:0;padding:24px;background:#fff1f5;font-family:'Quicksand',Arial,sans-serif;color:#514047;">
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #f6dfe7;border-radius:24px;padding:32px;">
+    <p style="margin:0;font-size:11px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:#b85c7a;">Babycon</p>
+    <h1 style="margin:12px 0 10px;font-family:Georgia,'Times New Roman',serif;font-size:26px;line-height:1.25;color:#3c3340;">${firstName ? `Hi ${safeName}, how was your order?` : "How was your order?"}</h1>
+    <p style="margin:0;font-size:14px;line-height:1.7;color:#6f6279;">${safeNumber ? `Your order <strong style="color:#514047;">${safeNumber}</strong> has been delivered.` : "Your order has been delivered."} We hope your little one loves it! Would you take 30 seconds to share your experience on Google? It helps other parents find Babycon.</p>
+    <p style="margin:24px 0;text-align:center;">
+      <a href="${safeUrl}" style="display:inline-block;background:#b85c7a;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:999px;font-size:14px;font-weight:700;">Leave a Google review</a>
+    </p>
+    <p style="margin:0;font-size:12px;line-height:1.6;color:#9a8a95;word-break:break-all;">If the button doesn't open, copy this link:<br/><a href="${safeUrl}" style="color:#b85c7a;">${safeUrl}</a></p>
+    <p style="margin:24px 0 0;font-size:12px;line-height:1.6;color:#9a8a95;">Thank you for shopping small.<br/>Babycon · Erode, Tamil Nadu</p>
+  </div>
+</body></html>`;
+
+  const text = [
+    firstName ? `Hi ${firstName},` : "Hi there,",
+    "",
+    number
+      ? `Your Babycon order ${number} has been delivered. We hope your little one loves it!`
+      : "Your Babycon order has been delivered. We hope your little one loves it!",
+    "",
+    "Would you take 30 seconds to share your experience on Google? It helps other parents find us:",
+    reviewUrl,
+    "",
+    "Thank you for shopping small,",
+    "Babycon · Erode, Tamil Nadu",
+  ].join("\n");
+
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        from,
+        to: [to],
+        subject,
+        html,
+        text,
+        reply_to: "babycon.clothing@gmail.com",
+      }),
+    });
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as { message?: string } | null;
+      return { error: payload?.message ?? `Resend responded with ${response.status}` };
+    }
+    return { sent: true };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 async function handleAdminOrderSave(request: Request, env: Env) {
   if (!(await isAuthorized(request, env))) return json({ error: "Unauthorized" }, 401);
   if (request.method !== "PUT" && request.method !== "POST") {
@@ -1312,14 +1418,39 @@ async function handleAdminOrderSave(request: Request, env: Env) {
   if (!order || typeof order !== "object" || typeof (order as { id?: unknown }).id !== "string") {
     return json({ error: "Order must include an id" }, 400);
   }
+  const orderId = (order as { id: string }).id;
   try {
     await ensureSchema(sql);
+    const existingRows = (await sql`
+      SELECT data FROM "OrderDocument" WHERE id = ${orderId} LIMIT 1
+    `) as { data: Record<string, unknown> }[];
+    const previous = existingRows[0]?.data ?? null;
+    const next = { ...(order as Record<string, unknown>) };
+
+    // Never clear a review-request stamp sent by an earlier save.
+    if (!next.reviewEmailSentAt && typeof previous?.reviewEmailSentAt === "string") {
+      next.reviewEmailSentAt = previous.reviewEmailSentAt;
+    }
+
+    const previousStatus =
+      typeof previous?.status === "string" ? previous.status.toUpperCase() : "";
+    const nextStatus = typeof next.status === "string" ? next.status.toUpperCase() : "";
+    let reviewEmail: ReviewEmailResult | undefined;
+    const needsReviewEmail =
+      nextStatus === "DELIVERED" &&
+      !next.reviewEmailSentAt &&
+      (previousStatus !== "DELIVERED" || Boolean(previous));
+    if (needsReviewEmail) {
+      reviewEmail = await sendReviewRequestEmail(env, next, sql);
+      if (reviewEmail.sent) next.reviewEmailSentAt = new Date().toISOString();
+    }
+
     await sql`
       INSERT INTO "OrderDocument" (id, data)
-      VALUES (${(order as { id: string }).id}, ${JSON.stringify(order)}::jsonb)
+      VALUES (${orderId}, ${JSON.stringify(next)}::jsonb)
       ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data
     `;
-    return json({ ok: true });
+    return json({ ok: true, order: next, reviewEmail });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : String(error) }, 500);
   }

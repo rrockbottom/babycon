@@ -34,7 +34,10 @@ Postgres and Cloudinary.
   order ID or email.
 - Demo customer accounts and order history stored in the browser.
 - Contact details, shipping & returns policies, social links and newsletter capture.
-- Shipping and returns copy is editable from Admin > Contact us.
+- Shipping and returns copy, plus the Google review link, is editable from Admin > Contact us.
+- Google review buttons on Contact, Footer and delivered order tracking; when an order
+  is marked `DELIVERED` in Admin > Orders, the Worker emails the customer a Google review
+  request once (via Resend, when `RESEND_API_KEY` is configured).
 - Mobile-first premium pink design tested from 320px upward.
 
 ## Routes
@@ -143,6 +146,8 @@ For the Worker itself, create `.dev.vars` with the variables below and run
 | `CLOUDINARY_API_KEY` | Cloudinary API key |
 | `CLOUDINARY_API_SECRET` | Cloudinary API secret for signed uploads |
 | `CLOUDINARY_UPLOAD_PRESET` | Optional unsigned upload preset fallback |
+| `RESEND_API_KEY` | Resend API key for the post-delivery Google review email |
+| `EMAIL_FROM` | Verified sender, e.g. `Babycon <reviews@babycon.in>` (defaults to Resend onboarding sender) |
 | `BABYCON_API` | Dev-only Vite proxy target for `/api` |
 
 ## Deploy
@@ -152,8 +157,8 @@ dependencies, builds the app, deploys with
 `npx wrangler@4 deploy --config wrangler.vite.jsonc` and syncs Worker secrets
 from GitHub. Required repository secrets: `CLOUDFLARE_API_TOKEN`,
 `DATABASE_URL`, `ADMIN_PASSWORD`, `AUTH_SECRET`, `CLOUDINARY_CLOUD_NAME`,
-`CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` (and optionally
-`CLOUDINARY_UPLOAD_PRESET` / `CLOUDINARY_URL`).
+`CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `RESEND_API_KEY` and
+`EMAIL_FROM` (and optionally `CLOUDINARY_UPLOAD_PRESET` / `CLOUDINARY_URL`).
 
 `wrangler.vite.jsonc` serves `dist/` as static assets with SPA fallback and sends
 `/api/*` to `worker.ts` first.

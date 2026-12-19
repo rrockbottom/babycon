@@ -12,6 +12,7 @@ import {
   Send,
   Share2,
   Sparkles,
+  Star,
   Truck,
   Video,
 } from "lucide-react";
@@ -197,6 +198,27 @@ export function Contact() {
                 Sunday · Closed (WhatsApp messages are answered the next working day)
               </p>
             </div>
+
+            {contact.googleReviewUrl.trim() ? (
+              <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-[#fbe3b5] bg-[linear-gradient(120deg,#fff8e8,#fff1f6)] p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 font-display text-[17px] font-semibold leading-snug text-navy">
+                    <Star className="size-4 shrink-0 fill-[#f6b73c] text-[#f6b73c]" /> Loved shopping with us?
+                  </p>
+                  <p className="mt-1 text-[12px] leading-relaxed text-mauve">
+                    Your Google review helps other parents find soft, safe essentials for their little ones.
+                  </p>
+                </div>
+                <a
+                  href={contact.googleReviewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-primary shrink-0"
+                >
+                  <Star className="size-4" /> Leave a Google review
+                </a>
+              </div>
+            ) : null}
 
             {socials.length > 0 ? (
               <div className="mt-4 flex flex-wrap items-center gap-2">

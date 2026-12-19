@@ -52,8 +52,15 @@ export function OrdersSection({
     notify("Order updated");
     const updated = next.find((order) => order.id === id);
     if (updated) {
-      void saveServerOrder(updated).then((ok) => {
-        if (!ok) notify("Order updated here — server sync failed");
+      void saveServerOrder(updated).then((result) => {
+        if (!result.ok) {
+          notify("Order updated here — server sync failed");
+          return;
+        }
+        const email = result.reviewEmail;
+        if (email?.sent) notify("Google review request email sent");
+        else if (email?.skipped) notify(`Review email skipped — ${email.skipped}`);
+        else if (email?.error) notify(`Review email failed — ${email.error}`);
       });
     }
   }

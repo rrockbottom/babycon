@@ -30,17 +30,30 @@ export async function fetchServerOrders(): Promise<Order[] | null> {
   }
 }
 
+export type ReviewEmailResult = {
+  sent?: boolean;
+  skipped?: string;
+  error?: string;
+};
+
+export type SaveOrderResult = {
+  ok: boolean;
+  reviewEmail?: ReviewEmailResult;
+};
+
 /** Creates or updates a single order on the server. */
-export async function saveServerOrder(order: Order): Promise<boolean> {
+export async function saveServerOrder(order: Order): Promise<SaveOrderResult> {
   try {
     const response = await fetch("/api/admin/orders", {
       method: "PUT",
       headers: { "content-type": "application/json", ...adminAuthHeaders() },
       body: JSON.stringify({ order }),
     });
-    return response.ok;
+    if (!response.ok) return { ok: false };
+    const data = (await readJson(response)) as { reviewEmail?: ReviewEmailResult } | null;
+    return { ok: true, reviewEmail: data?.reviewEmail };
   } catch {
-    return false;
+    return { ok: false };
   }
 }
 
