@@ -1,5 +1,5 @@
-import { Link } from "react-router-dom";
-import { Heart, ShoppingBag } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Heart, ShoppingBag, Zap } from "lucide-react";
 import { discount, money } from "../lib/api";
 import { assetUrl } from "../lib/assets";
 import { useShop } from "../store/shop";
@@ -7,9 +7,15 @@ import type { ProductCard as ProductCardType } from "../types";
 
 export function ProductCard({ product }: { product: ProductCardType }) {
   const { add, toggleWish, inWish } = useShop();
+  const navigate = useNavigate();
   const wished = inWish(product.id);
   const href = `/product/${product.slug}`;
   const off = discount(product.price, product.compareAtPrice);
+
+  function buyNow() {
+    add(product, { openDrawer: false });
+    navigate("/checkout");
+  }
 
   return (
     <article className="group relative flex h-full flex-col">
@@ -69,14 +75,24 @@ export function ProductCard({ product }: { product: ProductCardType }) {
               <span className="text-[12px] text-mauve line-through">{money.format(product.compareAtPrice)}</span>
             ) : null}
           </div>
-          <button
-            type="button"
-            onClick={() => add(product)}
-            disabled={product.stock <= 0}
-            className="mt-2.5 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-berry text-[11px] font-bold uppercase tracking-[0.1em] text-white transition hover:bg-plum disabled:cursor-not-allowed disabled:bg-mauve/50"
-          >
-            <ShoppingBag className="size-3.5" /> {product.stock > 0 ? "Add to cart" : "Out of stock"}
-          </button>
+          <div className="mt-2.5 grid gap-1.5">
+            <button
+              type="button"
+              onClick={buyNow}
+              disabled={product.stock <= 0}
+              className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-berry text-[11px] font-bold uppercase tracking-[0.1em] text-white transition hover:bg-plum disabled:cursor-not-allowed disabled:bg-mauve/50"
+            >
+              <Zap className="size-3.5" /> {product.stock > 0 ? "Buy now" : "Out of stock"}
+            </button>
+            <button
+              type="button"
+              onClick={() => add(product)}
+              disabled={product.stock <= 0}
+              className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-berry/40 bg-white text-[11px] font-bold uppercase tracking-[0.1em] text-berry transition hover:bg-blush disabled:cursor-not-allowed disabled:border-line disabled:text-mauve/60"
+            >
+              <ShoppingBag className="size-3.5" /> {product.stock > 0 ? "Add to cart" : "Out of stock"}
+            </button>
+          </div>
         </div>
       </div>
     </article>

@@ -6,6 +6,9 @@ import { loadRazorpay, payWithRazorpay, type RazorpaySuccess } from "../lib/razo
 import { useShop } from "../store/shop";
 import { loadCatalog, refreshCatalog, useCatalogVersion, useShippingConfig } from "../lib/catalog-store";
 import { shippingFor } from "../lib/commerce";
+import { Combobox } from "../components/Combobox";
+import { STATE_NAMES, districtsForState, findStateName, matchDistrict } from "../lib/india-locations";
+import { lookupPincode } from "../lib/pincode";
 import { readOrders, writeOrders } from "./admin/shared";
 import type { Order } from "../types";
 
@@ -35,12 +38,10 @@ const fields = [
   { name: "phone", label: "Phone", placeholder: "98765 43210", required: true },
   { name: "address1", label: "Address", placeholder: "House / street", required: true },
   { name: "address2", label: "Apartment, landmark", placeholder: "Optional" },
-  { name: "city", label: "City", placeholder: "Erode", required: true },
-  { name: "state", label: "State", placeholder: "Tamil Nadu", required: true },
   { name: "pincode", label: "PIN code", placeholder: "627601", required: true },
 ] as const;
 
-type FieldName = (typeof fields)[number]["name"];
+type FieldName = (typeof fields)[number]["name"] | "city" | "state";
 
 export function Checkout() {
   const { cart, subtotal, clear } = useShop();
@@ -64,6 +65,9 @@ export function Checkout() {
   const [couponMsg, setCouponMsg] = useState("");
   const [couponConfig, setCouponConfig] = useState<{ code: string; amount: number; active: boolean; label?: string } | null>(null);
   const [onlineReady, setOnlineReady] = useState<boolean | null>(null);
+  const [pinStatus, setPinStatus] = useState<"idle" | "loading" | "found" | "notfound" | "error">("idle");
+  const [pinMessage, setPinMessage] = useState("");
+  const pinRequest = useRef(0);
   const shippingConfig = useShippingConfig();
   const catalogVersion = useCatalogVersion();
   const placed = useRef(false);
@@ -132,6 +136,52 @@ export function Checkout() {
   }, [cart.length, navigate]);
 
   const set = (name: FieldName, value: string) => setForm((current) => ({ ...current, [name]: value }));
+
+  function handleStateChange(value: string) {
+    setForm((current) => {
+      const options = districtsForState(value);
+      const keepCity =
+        current.city.length > 0 &&
+        options.some((district) => district.toLowerCase() === current.city.trim().toLowerCase());
+      return { ...current, state: value, city: keepCity ? current.city : "" };
+    });
+  }
+
+  async function handlePincode(raw: string) {
+    const digits = raw.replace(/\D/g, "").slice(0, 6);
+    set("pincode", digits);
+    const token = ++pinRequest.current;
+    if (digits.length !== 6) {
+      setPinStatus("idle");
+      setPinMessage("");
+      return;
+    }
+    setPinStatus("loading");
+    setPinMessage("Looking up PIN code…");
+    try {
+      const result = await lookupPincode(digits);
+      if (pinRequest.current !== token) return;
+      if (!result) {
+        setPinStatus("notfound");
+        setPinMessage("Couldn't find that PIN code — please choose state and district manually.");
+        return;
+      }
+      const stateName = findStateName(result.state);
+      setForm((current) => ({
+        ...current,
+        state: stateName,
+        city: matchDistrict(stateName, result.district) || result.district,
+      }));
+      setPinStatus("found");
+      setPinMessage(`Auto-filled: ${stateName} · ${matchDistrict(stateName, result.district) || result.district}`);
+    } catch {
+      if (pinRequest.current !== token) return;
+      setPinStatus("error");
+      setPinMessage("Couldn't look up the PIN code right now — please choose state and district manually.");
+    }
+  }
+
+  const districtOptions = districtsForState(form.state);
 
   function applyCoupon() {
     const code = couponCode.trim().toUpperCase();
@@ -249,17 +299,71 @@ export function Checkout() {
                     {field.label}
                     {"required" in field && field.required ? " *" : ""}
                   </span>
-                  <input
-                    required={"required" in field && field.required}
-                    type={"type" in field ? field.type : "text"}
-                    value={form[field.name]}
-                    onChange={(event) => set(field.name, event.target.value)}
-                    placeholder={field.placeholder}
-                    className="field mt-1"
-                  />
+                  {field.name === "pincode" ? (
+                    <input
+                      required
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="postal-code"
+                      maxLength={6}
+                      value={form.pincode}
+                      onChange={(event) => void handlePincode(event.target.value)}
+                      placeholder={field.placeholder}
+                      className="field mt-1"
+                    />
+                  ) : (
+                    <input
+                      required={"required" in field && field.required}
+                      type={"type" in field ? field.type : "text"}
+                      value={form[field.name]}
+                      onChange={(event) => set(field.name, event.target.value)}
+                      placeholder={field.placeholder}
+                      className="field mt-1"
+                    />
+                  )}
                 </label>
               ))}
+
+              <label>
+                <span className="text-[11px] font-semibold text-navy/70">State *</span>
+                <Combobox
+                  value={form.state}
+                  onChange={handleStateChange}
+                  options={STATE_NAMES}
+                  placeholder="Start typing or pick a state"
+                  required
+                  ariaLabel="State"
+                  emptyMessage="No matching state — you can keep typing your state"
+                />
+              </label>
+
+              <label>
+                <span className="text-[11px] font-semibold text-navy/70">District *</span>
+                <Combobox
+                  value={form.city}
+                  onChange={(value) => set("city", value)}
+                  options={districtOptions}
+                  placeholder={form.state ? "Start typing or pick a district" : "Choose a state first, or type your district"}
+                  required
+                  ariaLabel="District"
+                  emptyMessage="No matching district — you can keep typing your district"
+                />
+              </label>
             </div>
+
+            {pinMessage ? (
+              <p
+                className={`mt-3 rounded-lg px-3 py-2 text-[11px] font-medium ${
+                  pinStatus === "found"
+                    ? "bg-cerulean/10 text-cerulean"
+                    : pinStatus === "loading"
+                      ? "bg-sand text-mauve"
+                      : "bg-blush/70 text-plum"
+                }`}
+              >
+                {pinMessage}
+              </p>
+            ) : null}
           </section>
 
           <section className="rounded-2xl border border-line bg-white p-5">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   BadgeCheck,
   ChevronDown,
@@ -10,6 +10,7 @@ import {
   ShoppingBag,
   Star,
   Truck,
+  Zap,
 } from "lucide-react";
 import { api, discount, money } from "../lib/api";
 import { assetUrl } from "../lib/assets";
@@ -23,6 +24,7 @@ import { colorAvailable, firstAvailableSelection, hasVariantStock, sizeAvailable
 
 export function Product() {
   const { slug = "" } = useParams();
+  const navigate = useNavigate();
   const { add, toggleWish, inWish } = useShop();
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [error, setError] = useState(false);
@@ -281,9 +283,19 @@ export function Product() {
             <button
               onClick={() => add(product, { size, color, qty })}
               disabled={available <= 0}
-              className="btn btn-primary flex-1 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-10"
+              className="btn btn-primary flex-1 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-8"
             >
               <ShoppingBag className="size-4" /> {available > 0 ? "Add to cart" : "Out of stock"}
+            </button>
+            <button
+              onClick={() => {
+                add(product, { size, color, qty, openDrawer: false });
+                navigate("/checkout");
+              }}
+              disabled={available <= 0}
+              className="btn flex-1 bg-plum text-white hover:bg-berry disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-8"
+            >
+              <Zap className="size-4" /> Buy now
             </button>
             <button
               onClick={() => toggleWish(product)}

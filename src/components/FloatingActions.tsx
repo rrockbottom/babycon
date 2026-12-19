@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, MessageSquareHeart } from "lucide-react";
 import { api } from "../lib/api";
 import { defaultContact } from "../lib/contact";
 import { useCatalogVersion } from "../lib/catalog-store";
 import type { ContactInfo } from "../types";
+import { FeedbackModal } from "./FeedbackModal";
 
 export function FloatingActions() {
   const [showTop, setShowTop] = useState(false);
   const [whatsapp, setWhatsapp] = useState(defaultContact.whatsapp);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const catalogVersion = useCatalogVersion();
 
   useEffect(() => {
@@ -39,6 +41,18 @@ export function FloatingActions() {
         </button>
       )}
 
+      <button
+        type="button"
+        onClick={() => setFeedbackOpen(true)}
+        aria-label="Give feedback"
+        className="group relative flex size-12 items-center justify-center rounded-full bg-berry text-white shadow-xl transition hover:-translate-y-0.5 hover:bg-plum"
+      >
+        <MessageSquareHeart className="size-5" />
+        <span className="pointer-events-none absolute right-14 hidden whitespace-nowrap rounded-full bg-plum px-3 py-1.5 text-[11px] font-semibold text-white opacity-0 shadow-lg transition group-hover:opacity-100 sm:block">
+          Give feedback
+        </span>
+      </button>
+
       <a
         href={whatsapp}
         target="_blank"
@@ -53,6 +67,8 @@ export function FloatingActions() {
           Chat on WhatsApp
         </span>
       </a>
+
+      <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} source="site" />
     </div>
   );
 }

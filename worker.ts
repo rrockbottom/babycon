@@ -106,6 +106,13 @@ async function ensureSchema(sql: Sql) {
           created_at timestamptz NOT NULL DEFAULT now()
         )
       `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS "FeedbackDocument" (
+          id text PRIMARY KEY,
+          data jsonb NOT NULL,
+          created_at timestamptz NOT NULL DEFAULT now()
+        )
+      `;
     })().catch((error) => {
       schemaReady = null;
       throw error;
@@ -659,6 +666,136 @@ async function handleStorage(request: Request, env: Env) {
     }
 
     return json({ database, cloudinary, time: new Date().toISOString() });
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : String(error) }, 500);
+  }
+}
+
+async function handlePincode(request: Request, pincodeInput: string) {
+  if (request.method !== "GET") {
+    return json({ error: "Method not allowed" }, 405, { allow: "GET" });
+  }
+  const pincode = pincodeInput.replace(/\D/g, "");
+  if (!/^\d{6}$/.test(pincode)) {
+    return json({ error: "Enter a valid 6-digit PIN code" }, 400);
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    let response: Response;
+    try {
+      response = await fetch(`https://api.postalpincode.in/pincode/${pincode}`, {
+        signal: controller.signal,
+        headers: { accept: "application/json" },
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!response.ok) return json({ error: "PIN code lookup is unavailable" }, 502);
+    const payload = (await response.json()) as Array<{
+      Status?: string;
+      PostOffice?: Array<Record<string, unknown>>;
+    }>;
+    const first = Array.isArray(payload) ? payload[0] : null;
+    const offices = Array.isArray(first?.PostOffice) ? first!.PostOffice! : [];
+    if (first?.Status !== "Success" || !offices.length) {
+      return json({ error: "PIN code not found" }, 404);
+    }
+    const primary = offices[0];
+    const state = String(primary.State ?? "").trim();
+    const district = String(primary.District ?? "").trim();
+    if (!state || !district) return json({ error: "PIN code not found" }, 404);
+    return json(
+      {
+        pincode,
+        state,
+        district,
+        postOffices: offices.map((office) => ({
+          name: String(office.Name ?? ""),
+          district: String(office.District ?? district),
+          state: String(office.State ?? state),
+        })),
+      },
+      200,
+      { "cache-control": "public, max-age=86400, stale-while-revalidate=604800" },
+    );
+  } catch {
+    return json({ error: "PIN code lookup is unavailable" }, 502);
+  }
+}
+
+function cleanFeedbackText(value: unknown, maxLength: number) {
+  const text = typeof value === "string" ? value.trim() : "";
+  return text.slice(0, maxLength);
+}
+
+function publicFeedback(entry: Record<string, unknown>) {
+  return {
+    id: entry.id,
+    name: entry.name,
+    rating: entry.rating,
+    message: entry.message,
+    source: entry.source,
+    orderNumber: entry.orderNumber || undefined,
+    createdAt: entry.createdAt,
+  };
+}
+
+async function handleFeedback(request: Request, env: Env) {
+  const sql = getSql(env);
+
+  if (request.method === "GET") {
+    if (!sql) return json({ feedback: [] });
+    try {
+      await ensureSchema(sql);
+      const rows = (await sql`
+        SELECT data FROM "FeedbackDocument" ORDER BY created_at DESC LIMIT 60
+      `) as { data: Record<string, unknown> }[];
+      return json({ feedback: rows.map((row) => publicFeedback(row.data)) });
+    } catch {
+      return json({ feedback: [] });
+    }
+  }
+
+  if (request.method !== "POST") {
+    return json({ error: "Method not allowed" }, 405, { allow: "GET, POST" });
+  }
+  if (!sql) return json({ error: "Feedback is not available right now." }, 503);
+
+  let payload: Record<string, unknown>;
+  try {
+    payload = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return json({ error: "Invalid feedback details." }, 400);
+  }
+
+  const rating = Math.max(1, Math.min(5, Math.round(Number(payload.rating) || 5)));
+  const message = cleanFeedbackText(payload.message, 1200);
+  if (message.length < 3) {
+    return json({ error: "Please write a short note about your experience." }, 400);
+  }
+  const name = cleanFeedbackText(payload.name, 80) || "Babycon parent";
+  const email = cleanFeedbackText(payload.email, 160);
+  const orderNumber = cleanFeedbackText(payload.orderNumber, 40);
+  const source = payload.source === "order" ? "order" : "site";
+  const entry = {
+    id: `fb_${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`,
+    name,
+    email,
+    rating,
+    message,
+    source,
+    orderNumber,
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    await ensureSchema(sql);
+    await sql`
+      INSERT INTO "FeedbackDocument" (id, data)
+      VALUES (${entry.id}, ${JSON.stringify(entry)}::jsonb)
+    `;
+    return json({ ok: true, feedback: publicFeedback(entry) }, 201);
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : String(error) }, 500);
   }
@@ -1611,6 +1748,14 @@ export default {
 
     if (url.pathname === "/api/track-order") {
       return handleTrackOrder(request, env);
+    }
+
+    if (url.pathname === "/api/feedback") {
+      return handleFeedback(request, env);
+    }
+
+    if (url.pathname.startsWith("/api/pincode/")) {
+      return handlePincode(request, decodeURIComponent(url.pathname.slice("/api/pincode/".length)));
     }
 
     if (url.pathname === "/api/instagram") {

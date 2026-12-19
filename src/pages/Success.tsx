@@ -1,8 +1,10 @@
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Check, Download, Package, Truck } from "lucide-react";
 import { money } from "../lib/api";
 import { downloadOrderReceipt } from "../lib/receipt";
 import { readOrders } from "./admin/shared";
+import { FeedbackModal } from "../components/FeedbackModal";
 import type { Order } from "../types";
 
 type OrderState = {
@@ -21,6 +23,13 @@ export function Success() {
   const state = location.state as { order?: OrderState; email?: string } | null;
   const order = state?.order;
   const stored = order ? readOrders().find((entry) => entry.id === order.id || entry.number === order.number) : undefined;
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+
+  useEffect(() => {
+    if (!order) return;
+    const timer = window.setTimeout(() => setFeedbackOpen(true), 700);
+    return () => window.clearTimeout(timer);
+  }, [order]);
   const receiptOrder: Order | null = stored ?? (order
     ? {
         id: order.id,
@@ -119,6 +128,15 @@ export function Success() {
           </Link>
         </div>
       </div>
+
+      <FeedbackModal
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        source="order"
+        defaultName={stored?.customerName ?? ""}
+        defaultEmail={stored?.email ?? state?.email ?? ""}
+        orderNumber={order?.number}
+      />
     </div>
   );
 }

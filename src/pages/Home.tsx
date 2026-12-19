@@ -16,6 +16,8 @@ import {
 import { api, money } from "../lib/api";
 import type { Banner, ContactInfo, HomeData, InstagramFeedItem } from "../types";
 import { ProductCard } from "../components/ProductCard";
+import { FeedbackModal } from "../components/FeedbackModal";
+import { fetchFeedback, type FeedbackEntry } from "../lib/feedback";
 import { InstagramMedia } from "../components/InstagramMedia";
 import { Doodle } from "../components/Doodles";
 import { assetUrl } from "../lib/assets";
@@ -181,7 +183,24 @@ export function Home() {
   const [ageGroups, setAgeGroups] = useState(defaultAgeGroups);
   const [contact, setContact] = useState<ContactInfo>(defaultContact);
   const [slide, setSlide] = useState(0);
+  const [feedback, setFeedback] = useState<FeedbackEntry[]>([]);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const catalogVersion = useCatalogVersion();
+
+  useEffect(() => {
+    const loadFeedback = () => {
+      void fetchFeedback().then((items) =>
+        setFeedback(items.filter((item) => item.message && item.rating >= 1)),
+      );
+    };
+    loadFeedback();
+    window.addEventListener("focus", loadFeedback);
+    window.addEventListener("babycon:feedback", loadFeedback);
+    return () => {
+      window.removeEventListener("focus", loadFeedback);
+      window.removeEventListener("babycon:feedback", loadFeedback);
+    };
+  }, []);
 
   useEffect(() => {
     api<HomeData>("/api/home").then(setData).catch(() => undefined);
@@ -198,6 +217,22 @@ export function Home() {
   const featured = data?.featured ?? [];
   const banners = data?.banners ?? [];
   const testimonials = data?.testimonials ?? [];
+  const parentReviews = [
+    ...feedback.map((entry) => ({
+      id: entry.id,
+      authorName: entry.name,
+      location: entry.source === "order" ? "Verified buyer" : "Website feedback",
+      quote: entry.message,
+      rating: entry.rating,
+    })),
+    ...testimonials.map((testimonial) => ({
+      id: testimonial.id,
+      authorName: testimonial.authorName,
+      location: testimonial.location ?? "Erode",
+      quote: testimonial.quote,
+      rating: testimonial.rating,
+    })),
+  ].slice(0, 10);
   const ages = ageGroups.map((age, index) => ({
     ...age,
     image: age.image || defaultAgeGroups[index]?.image || defaultAgeGroups[0].image,
@@ -493,20 +528,27 @@ export function Home() {
             <p className="font-display text-3xl font-bold text-navy">Excellent</p>
             <Stars className="mt-2 justify-center" />
             <p className="mt-2 text-[11px] text-mauve">Based on our parent reviews</p>
+            <button
+              type="button"
+              onClick={() => setFeedbackOpen(true)}
+              className="mt-3 inline-flex h-8 items-center justify-center rounded-full border border-berry/40 bg-white px-3 text-[10px] font-bold uppercase tracking-[0.1em] text-berry transition hover:bg-blush"
+            >
+              Share your feedback
+            </button>
           </div>
           <div className="no-scrollbar flex w-full gap-3 overflow-x-auto pb-1">
-            {testimonials.slice(0, 6).map((testimonial) => (
-              <figure key={testimonial.id} className="w-[270px] shrink-0 rounded-xl bg-white p-4 shadow-sm">
+            {parentReviews.map((review) => (
+              <figure key={review.id} className="w-[270px] shrink-0 rounded-xl bg-white p-4 shadow-sm">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[12px] font-semibold text-navy">{testimonial.authorName}</p>
+                  <p className="text-[12px] font-semibold text-navy">{review.authorName}</p>
                   <Quote className="size-4 text-rose" />
                 </div>
-                <Stars rating={testimonial.rating} className="mt-1.5" />
+                <Stars rating={review.rating} className="mt-1.5" />
                 <blockquote className="mt-2 line-clamp-4 text-[12.5px] leading-relaxed text-navy/75">
-                  “{testimonial.quote}”
+                  “{review.quote}”
                 </blockquote>
                 <figcaption className="mt-2 text-[10px] uppercase tracking-[0.12em] text-mauve">
-                  {testimonial.location ?? "Erode"}
+                  {review.location}
                 </figcaption>
               </figure>
             ))}
@@ -572,6 +614,8 @@ export function Home() {
       {data === null && (
         <div className="container-x pb-10 text-center text-sm text-mauve">Loading the soft things…</div>
       )}
+
+      <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} source="site" />
     </>
   );
 }
