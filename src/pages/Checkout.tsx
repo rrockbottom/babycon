@@ -1,8 +1,8 @@
-﻿import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Lock, Tag } from "lucide-react";
 import { api, money } from "../lib/api";
-import { payWithRazorpay, type RazorpaySuccess } from "../lib/razorpay";
+import { loadRazorpay, payWithRazorpay, type RazorpaySuccess } from "../lib/razorpay";
 import { useShop } from "../store/shop";
 import { loadCatalog, refreshCatalog, useCatalogVersion, useShippingConfig } from "../lib/catalog-store";
 import { shippingFor } from "../lib/commerce";
@@ -19,6 +19,14 @@ type OrderResult = {
   paymentStatus?: Order["paymentStatus"];
   discount?: number;
   mock?: boolean;
+};
+
+type PaymentIntent = {
+  id: string;
+  mock: boolean;
+  amount?: number;
+  currency?: string;
+  keyId?: string | null;
 };
 
 const fields = [
@@ -59,6 +67,46 @@ export function Checkout() {
   const shippingConfig = useShippingConfig();
   const catalogVersion = useCatalogVersion();
   const placed = useRef(false);
+  const intentRef = useRef<{ key: string; promise: Promise<PaymentIntent> } | null>(null);
+
+  // Keep the Razorpay checkout script and the server-priced payment intent warm
+  // before the customer taps "Place order" so the payment sheet opens at once.
+  const checkoutItems = useMemo(
+    () =>
+      cart.map((item) => ({
+        productId: item.productId,
+        quantity: item.qty,
+        size: item.size,
+        color: item.color,
+      })),
+    [cart],
+  );
+  const intentKey = useMemo(
+    () => JSON.stringify({ items: checkoutItems, couponCode: couponApplied?.code ?? null }),
+    [checkoutItems, couponApplied?.code],
+  );
+
+  function requestIntent(key: string) {
+    if (intentRef.current?.key === key) return intentRef.current.promise;
+    const promise = api<PaymentIntent>("/api/checkout/razorpay", {
+      method: "POST",
+      body: JSON.stringify({
+        items: checkoutItems,
+        couponCode: couponApplied?.code ?? null,
+      }),
+    });
+    intentRef.current = { key, promise };
+    promise.catch(() => {
+      if (intentRef.current?.promise === promise) intentRef.current = null;
+    });
+    return promise;
+  }
+
+  useEffect(() => {
+    if (!cart.length || onlineReady === false) return;
+    void loadRazorpay();
+    void requestIntent(intentKey).catch(() => undefined);
+  }, [intentKey, onlineReady, cart.length]);
 
   useEffect(() => {
     loadCatalog().then((c) => {
@@ -104,31 +152,9 @@ export function Checkout() {
       return;
     }
     try {
-      const checkoutItems = cart.map((item) => ({
-        productId: item.productId,
-        quantity: item.qty,
-        size: item.size,
-        color: item.color,
-      }));
-
       let paymentProof: RazorpaySuccess | null = null;
       if (payment === "RAZORPAY") {
-        setStep("Creating secure payment...");
-        const intent = await api<{
-          id: string;
-          mock: boolean;
-          amount?: number;
-          currency?: string;
-          keyId?: string | null;
-        }>("/api/checkout/razorpay", {
-          method: "POST",
-          body: JSON.stringify({
-            items: checkoutItems,
-            couponCode: couponApplied?.code ?? null,
-            amount: total,
-          }),
-        });
-
+        const intent = await requestIntent(intentKey);
         if (intent.mock || !intent.keyId) {
           // Offline/demo mode (no Razorpay keys reachable from this device).
           setStep("Demo payment approved...");
