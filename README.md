@@ -146,6 +146,8 @@ For the Worker itself, create `.dev.vars` with the variables below and run
 | `CLOUDINARY_API_KEY` | Cloudinary API key |
 | `CLOUDINARY_API_SECRET` | Cloudinary API secret for signed uploads |
 | `CLOUDINARY_UPLOAD_PRESET` | Optional unsigned upload preset fallback |
+| `RAZORPAY_KEY_ID` | Razorpay live/test key ID used by the Worker |
+| `RAZORPAY_KEY_SECRET` | Razorpay key secret (Worker only, never in the repo) |
 | `RESEND_API_KEY` | Resend API key for the post-delivery Google review email |
 | `EMAIL_FROM` | Verified sender, e.g. `Babycon <reviews@babycon.in>` (defaults to Resend onboarding sender) |
 | `BABYCON_API` | Dev-only Vite proxy target for `/api` |
@@ -157,8 +159,9 @@ dependencies, builds the app, deploys with
 `npx wrangler@4 deploy --config wrangler.vite.jsonc` and syncs Worker secrets
 from GitHub. Required repository secrets: `CLOUDFLARE_API_TOKEN`,
 `DATABASE_URL`, `ADMIN_PASSWORD`, `AUTH_SECRET`, `CLOUDINARY_CLOUD_NAME`,
-`CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `RESEND_API_KEY` and
-`EMAIL_FROM` (and optionally `CLOUDINARY_UPLOAD_PRESET` / `CLOUDINARY_URL`).
+`CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `RAZORPAY_KEY_ID`,
+`RAZORPAY_KEY_SECRET`, `RESEND_API_KEY` and `EMAIL_FROM` (and optionally
+`CLOUDINARY_UPLOAD_PRESET` / `CLOUDINARY_URL`).
 
 `wrangler.vite.jsonc` serves `dist/` as static assets with SPA fallback and sends
 `/api/*` to `worker.ts` first.
