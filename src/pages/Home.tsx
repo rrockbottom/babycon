@@ -8,7 +8,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Leaf,
-  Play,
   Quote,
   ShieldCheck,
   Star,
@@ -155,38 +154,17 @@ function embedUrl(rawUrl: string): string | null {
   return null;
 }
 
-function youtubeId(rawUrl: string): string | null {
-  try {
-    const parsed = new URL(rawUrl.trim());
-    const host = parsed.hostname.replace(/^www\./, "");
-    if (host === "youtu.be") return parsed.pathname.replace(/^\//, "") || null;
-    if (host === "youtube.com" || host === "m.youtube.com") {
-      return (
-        parsed.searchParams.get("v") ||
-        parsed.pathname.match(/^\/(?:embed|shorts)\/([^/?]+)/)?.[1] ||
-        null
-      );
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
 function InstagramEmbed({ item }: { item: InstagramFeedItem }) {
-  const [active, setActive] = useState(false);
   const src = embedUrl(item.url);
   const instagram = isInstagramUrl(item.url);
-  const videoId = youtubeId(item.url);
-  const playLabel = item.caption ? `Watch video ${item.caption}` : "Watch video";
   return (
-    <figure className="shrink-0 w-[220px] sm:w-[260px] overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
+    <figure className="w-full overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
       <div className="aspect-[9/16] w-full bg-blush">
-        {active && instagram ? (
+        {instagram ? (
           <Suspense fallback={null}>
             <InstagramMedia url={item.url} caption={item.caption} className="size-full" aspectClassName="size-full" />
           </Suspense>
-        ) : active && src ? (
+        ) : src ? (
           <iframe
             src={src}
             title={item.caption || "Babycon Instagram video"}
@@ -195,36 +173,6 @@ function InstagramEmbed({ item }: { item: InstagramFeedItem }) {
             allowFullScreen
             className="size-full"
           />
-        ) : src || instagram ? (
-          <button
-            type="button"
-            onClick={() => setActive(true)}
-            aria-label={playLabel}
-            className="group/play relative block size-full cursor-pointer overflow-hidden"
-          >
-            {videoId ? (
-              <img
-                src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                className="size-full object-cover"
-              />
-            ) : (
-              <span className="flex size-full flex-col items-center justify-center gap-2 bg-[linear-gradient(160deg,#97355a,#b85c7a_55%,#efa3bd)] px-4 text-center text-white">
-                <AtSign className="size-8" aria-hidden />
-                <span className="text-xs font-bold uppercase tracking-[0.14em]">Watch video</span>
-                <span className="line-clamp-3 text-[11px] font-medium normal-case tracking-normal text-white/85">
-                  {item.caption || "Babycon on Instagram"}
-                </span>
-              </span>
-            )}
-            <span className="absolute inset-0 flex items-center justify-center">
-              <span className="flex size-14 items-center justify-center rounded-full bg-black/45 text-white shadow-lg backdrop-blur-sm transition group-hover/play:scale-110 group-hover/play:bg-black/60">
-                <Play className="ml-0.5 size-6 fill-current" aria-hidden />
-              </span>
-            </span>
-          </button>
         ) : (
           <div className="flex size-full flex-col items-center justify-center gap-1 px-3 text-center text-xs font-semibold text-berry">
             <AtSign className="size-6" />
@@ -627,12 +575,10 @@ export function Home() {
           <h2 className="mt-3 text-[26px] text-plum sm:text-[34px]">Insta @babycon</h2>
           <p className="mt-1 text-sm text-mauve">Follow our little world of soft things</p>
           {instagramFeed.length ? (
-            <div className="mt-6 overflow-hidden">
-              <div className={instagramFeed.length > 1 ? "insta-marquee flex w-max gap-4" : "flex justify-center gap-4"}>
-                {(instagramFeed.length > 1 ? [...instagramFeed, ...instagramFeed] : instagramFeed).map((item, index) => (
-                  <InstagramEmbed key={`${item.id}-${index}`} item={item} />
-                ))}
-              </div>
+            <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+              {instagramFeed.map((item) => (
+                <InstagramEmbed key={item.id} item={item} />
+              ))}
             </div>
           ) : (
             <div className="mt-6 grid grid-cols-3 gap-2.5 sm:grid-cols-6">
