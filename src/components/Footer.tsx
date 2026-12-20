@@ -222,7 +222,7 @@ export function Footer() {
 
       {/* Legal + payment row */}
       <div className="border-t border-line bg-[#ffeaf2] text-black">
-        <div className="container-x flex flex-col items-center justify-between gap-3 py-5 text-xs sm:flex-row">
+        <div className="container-x flex flex-col items-center justify-between gap-3 pb-24 pt-5 text-xs sm:flex-row sm:pb-5">
           <p>© {new Date().getFullYear()} Babycon. All rights reserved.</p>
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
             <Link to="/contact" className="transition hover:text-berry">

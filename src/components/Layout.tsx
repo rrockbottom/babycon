@@ -75,7 +75,7 @@ export function Layout() {
           type="button"
           onClick={goBack}
           aria-label="Go back"
-          className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-4 z-50 inline-flex items-center gap-1.5 rounded-full border border-line bg-white/95 px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.08em] text-plum shadow-lg backdrop-blur transition hover:-translate-y-0.5 hover:bg-blush md:hidden"
+          className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-3 z-50 inline-flex items-center gap-1.5 rounded-full border border-line bg-white/95 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.08em] text-plum shadow-lg backdrop-blur transition hover:-translate-y-0.5 hover:bg-blush md:hidden"
         >
           <ArrowLeft className="size-4" /> Back
         </button>
