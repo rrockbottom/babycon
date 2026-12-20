@@ -112,6 +112,7 @@ export type Order = {
   receiptNumber?: string;
   reviewEmailSentAt?: string;
   paymentEmailSentAt?: string;
+  shippingEmailSentAt?: string;
   items?: OrderItem[];
   createdAt: string;
 };

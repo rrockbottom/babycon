@@ -13,7 +13,7 @@ import {
   User,
 } from "lucide-react";
 import type { Order } from "../../types";
-import { deleteServerOrder, saveServerOrder } from "../../lib/orders-server";
+import { deleteServerOrder, saveServerOrder, type SaveOrderResult } from "../../lib/orders-server";
 import { Panel, downloadReceipt, formatDate, money, printReceipt, writeOrders } from "./shared";
 
 const statuses = ["PENDING", "CONFIRMED", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED"];
@@ -57,10 +57,19 @@ export function OrdersSection({
           notify("Order updated here — server sync failed");
           return;
         }
-        const email = result.reviewEmail;
-        if (email?.sent) notify("Google review request email sent");
-        else if (email?.skipped) notify(`Review email skipped — ${email.skipped}`);
-        else if (email?.error) notify(`Review email failed — ${email.error}`);
+        const messages: string[] = [];
+        const emails: [string, SaveOrderResult["reviewEmail"]][] = [
+          ["Payment receipt email", result.paymentEmail],
+          ["Shipping update email", result.shippingEmail],
+          ["Google review request email", result.reviewEmail],
+        ];
+        for (const [label, email] of emails) {
+          if (!email) continue;
+          if (email.sent) messages.push(`${label} sent`);
+          else if (email.skipped) messages.push(`${label} skipped — ${email.skipped}`);
+          else if (email.error) messages.push(`${label} failed — ${email.error}`);
+        }
+        if (messages.length) notify(messages.join(" · "));
       });
     }
   }

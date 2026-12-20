@@ -40,6 +40,7 @@ export type SaveOrderResult = {
   ok: boolean;
   reviewEmail?: ReviewEmailResult;
   paymentEmail?: ReviewEmailResult;
+  shippingEmail?: ReviewEmailResult;
 };
 
 /** Creates or updates a single order on the server. */
@@ -54,8 +55,14 @@ export async function saveServerOrder(order: Order): Promise<SaveOrderResult> {
     const data = (await readJson(response)) as {
       reviewEmail?: ReviewEmailResult;
       paymentEmail?: ReviewEmailResult;
+      shippingEmail?: ReviewEmailResult;
     } | null;
-    return { ok: true, reviewEmail: data?.reviewEmail, paymentEmail: data?.paymentEmail };
+    return {
+      ok: true,
+      reviewEmail: data?.reviewEmail,
+      paymentEmail: data?.paymentEmail,
+      shippingEmail: data?.shippingEmail,
+    };
   } catch {
     return { ok: false };
   }

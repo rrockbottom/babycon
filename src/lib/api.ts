@@ -213,12 +213,37 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (method === "POST") {
     if (pathname === "/api/newsletter") {
+      const rawBody = init?.body as string | undefined;
+      if (rawBody) {
+        try {
+          const response = await fetch("/api/newsletter", {
+            method: "POST",
+            headers: { "content-type": "application/json", accept: "application/json" },
+            body: rawBody,
+          });
+          const type = response.headers.get("content-type") ?? "";
+          const data = type.includes("application/json")
+            ? ((await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null)
+            : null;
+          if (response.ok) return data as T;
+          if (response.status !== 404 && response.status !== 405 && response.status !== 501) {
+            throw new Error(data?.error || "Could not subscribe right now. Please try again.");
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "";
+          if (message && !/failed to fetch|network|load failed|fetch failed/i.test(message)) {
+            throw error;
+          }
+          // Static preview / offline: fall back to the local list below.
+        }
+      }
       const { email } = await bodyOf<{ email?: string }>(init);
       const normalized = String(email ?? "").trim().toLowerCase();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalized)) fail("Invalid email");
       const subscribers = readStorage<string[]>("babycon.newsletter", []);
-      if (!subscribers.includes(normalized)) writeStorage("babycon.newsletter", [...subscribers, normalized]);
-      return { ok: true } as T;
+      const alreadySubscribed = subscribers.includes(normalized);
+      if (!alreadySubscribed) writeStorage("babycon.newsletter", [...subscribers, normalized]);
+      return { ok: true, alreadySubscribed } as T;
     }
     if (pathname === "/api/checkout/razorpay") {
       const payload = await bodyOf<{ amount?: number }>(init);

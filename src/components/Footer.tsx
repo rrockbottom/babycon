@@ -87,16 +87,30 @@ export function Footer() {
     setStatus("sending");
     setMessage("");
     try {
-      await api<{ ok: boolean }>("/api/newsletter", {
+      const result = await api<{
+        ok: boolean;
+        alreadySubscribed?: boolean;
+        welcomeEmailSent?: boolean;
+      }>("/api/newsletter", {
         method: "POST",
         body: JSON.stringify({ email: normalized }),
       });
       setStatus("done");
-      setMessage("You're on the list. Thank you!");
+      setMessage(
+        result.alreadySubscribed
+          ? "You're already on the list. Thank you!"
+          : result.welcomeEmailSent
+            ? "You're on the list — check your inbox for a welcome note."
+            : "You're on the list. Thank you!",
+      );
       setEmail("");
-    } catch {
+    } catch (error) {
       setStatus("error");
-      setMessage("Could not subscribe right now. Please try again.");
+      setMessage(
+        error instanceof Error && error.message
+          ? error.message
+          : "Could not subscribe right now. Please try again.",
+      );
     }
   }
 

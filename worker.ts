@@ -28,6 +28,7 @@ interface Env {
   RAZORPAY_KEY_ID?: string;
   RAZORPAY_KEY_SECRET?: string;
   BREVO_API_KEY?: string;
+  BREVO_NEWSLETTER_LIST_ID?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
 }
@@ -1029,7 +1030,7 @@ type OrderLineInput = {
   color?: unknown;
 };
 
-async function handleCreateOrder(request: Request, env: Env) {
+async function handleCreateOrder(request: Request, env: Env, ctx: ExecutionContext) {
   if (request.method !== "POST") {
     return json({ error: "Method not allowed" }, 405, { allow: "POST" });
   }
@@ -1225,24 +1226,28 @@ async function handleCreateOrder(request: Request, env: Env) {
     // Email the payment receipt after the paid order is safely stored. A mail
     // provider hiccup must never fail an order that has already been charged.
     let paymentEmail: PaymentEmailResult | undefined;
+    let updatedOrder: Record<string, unknown> = order;
     if (paymentStatus === "PAID") {
+      // Add the buyer to Brevo CRM as a best-effort contact (not a marketing list).
+      ctx.waitUntil(
+        syncBrevoCustomer(env, order).catch(() => ({ error: "Brevo contact sync failed" })),
+      );
       paymentEmail = await sendPaymentReceiptEmail(env, order);
       if (paymentEmail.sent) {
         const sentAt = new Date().toISOString();
-        const updated = { ...order, paymentEmailSentAt: sentAt };
+        updatedOrder = { ...order, paymentEmailSentAt: sentAt };
         try {
           await sql`
             UPDATE "OrderDocument"
-            SET data = ${JSON.stringify(updated)}::jsonb
+            SET data = ${JSON.stringify(updatedOrder)}::jsonb
             WHERE id = ${order.id}
           `;
         } catch {
           // The order is already saved; keep its original copy if this update fails.
         }
-        return json({ ...updated, paymentEmail }, 201);
       }
     }
-    return json({ ...order, paymentEmail }, 201);
+    return json({ ...updatedOrder, paymentEmail }, 201);
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : String(error) }, 500);
   }
@@ -1473,6 +1478,7 @@ export type EmailResult = {
 };
 type ReviewEmailResult = EmailResult;
 type PaymentEmailResult = EmailResult;
+type ShippingEmailResult = EmailResult;
 
 type OutgoingEmail = {
   to: string;
@@ -1579,6 +1585,306 @@ async function sendTransactionalEmail(env: Env, message: OutgoingEmail): Promise
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+type BrevoApiResult = {
+  ok: boolean;
+  status: number;
+  data: Record<string, unknown> | null;
+  error?: string;
+};
+
+async function brevoApi(
+  env: Env,
+  path: string,
+  options: { method?: string; body?: unknown } = {},
+): Promise<BrevoApiResult> {
+  const key = env.BREVO_API_KEY?.trim();
+  if (!key) return { ok: false, status: 0, data: null, error: "BREVO_API_KEY is not configured" };
+  try {
+    const response = await fetch(`https://api.brevo.com/v3${path}`, {
+      method: options.method ?? "GET",
+      headers: {
+        "api-key": key,
+        accept: "application/json",
+        ...(options.body !== undefined ? { "content-type": "application/json" } : {}),
+      },
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+    const text = await response.text();
+    let data: Record<string, unknown> | null = null;
+    if (text) {
+      try {
+        const parsed = JSON.parse(text) as unknown;
+        data = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+      } catch {
+        data = null;
+      }
+    }
+    if (!response.ok) {
+      const message =
+        (typeof data?.message === "string" && data.message) ||
+        (typeof data?.error === "string" && data.error) ||
+        `Brevo responded with ${response.status}`;
+      return { ok: false, status: response.status, data, error: message };
+    }
+    return { ok: true, status: response.status, data };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 0,
+      data: null,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+const BREVO_NEWSLETTER_LIST_NAME = "Babycon Newsletter";
+let brevoNewsletterListId: number | null = null;
+
+async function getBrevoNewsletterListId(env: Env): Promise<{ id?: number; error?: string }> {
+  const configured = Number(env.BREVO_NEWSLETTER_LIST_ID);
+  if (Number.isFinite(configured) && configured > 0) return { id: configured };
+  if (brevoNewsletterListId) return { id: brevoNewsletterListId };
+
+  const lists = await brevoApi(env, "/contacts/lists?limit=50&sort=desc");
+  if (!lists.ok) return { error: lists.error || "Could not load Brevo lists." };
+  const rawLists = Array.isArray(lists.data?.lists)
+    ? (lists.data.lists as Record<string, unknown>[])
+    : [];
+  const existing = rawLists.find(
+    (list) =>
+      typeof list.name === "string" &&
+      list.name.trim().toLowerCase() === BREVO_NEWSLETTER_LIST_NAME.toLowerCase(),
+  );
+  const existingId = Number(existing?.id);
+  if (Number.isFinite(existingId) && existingId > 0) {
+    brevoNewsletterListId = existingId;
+    return { id: existingId };
+  }
+
+  const folders = await brevoApi(env, "/contacts/folders?limit=50&sort=desc");
+  if (!folders.ok) return { error: folders.error || "Could not load Brevo folders." };
+  const rawFolders = Array.isArray(folders.data?.folders)
+    ? (folders.data.folders as Record<string, unknown>[])
+    : [];
+  let folderId = Number(rawFolders[0]?.id);
+  if (!Number.isFinite(folderId) || folderId <= 0) {
+    const createdFolder = await brevoApi(env, "/contacts/folders", {
+      method: "POST",
+      body: { name: "Babycon" },
+    });
+    if (!createdFolder.ok) return { error: createdFolder.error || "Could not create Brevo folder." };
+    folderId = Number(createdFolder.data?.id);
+  }
+  if (!Number.isFinite(folderId) || folderId <= 0) {
+    return { error: "Brevo did not return a folder id." };
+  }
+
+  const created = await brevoApi(env, "/contacts/lists", {
+    method: "POST",
+    body: { name: BREVO_NEWSLETTER_LIST_NAME, folderId },
+  });
+  if (!created.ok) return { error: created.error || "Could not create Brevo newsletter list." };
+  const id = Number(created.data?.id);
+  if (!Number.isFinite(id) || id <= 0) return { error: "Brevo did not return a list id." };
+  brevoNewsletterListId = id;
+  return { id };
+}
+
+async function sendNewsletterWelcomeEmail(env: Env, to: string): Promise<EmailResult> {
+  const subject = "Welcome to the Babycon family";
+  const html = `<!doctype html>
+<html><body style="margin:0;padding:24px;background:#fff1f5;font-family:'Quicksand',Arial,sans-serif;color:#514047;">
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #f6dfe7;border-radius:24px;padding:32px;">
+    <p style="margin:0;font-size:11px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:#b85c7a;">Babycon</p>
+    <h1 style="margin:12px 0 10px;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.25;color:#3c3340;">You're on the list!</h1>
+    <p style="margin:0;font-size:14px;line-height:1.7;color:#6f6279;">Thank you for subscribing to Babycon. We'll share gentle new arrivals, small-batch restocks and thoughtful offers for your little one — never clutter.</p>
+    <p style="margin:22px 0;text-align:center;">
+      <a href="${SITE_URL}/shop" style="display:inline-block;background:#b85c7a;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:999px;font-size:14px;font-weight:700;">Explore the shop</a>
+    </p>
+    <p style="margin:0;font-size:12px;line-height:1.7;color:#9a8a95;">Buy better · Buy less · Wear more.<br/>Babycon · Erode, Tamil Nadu</p>
+  </div>
+</body></html>`;
+  const text = [
+    "Hi there,",
+    "",
+    "You're on the Babycon list! Thank you for subscribing.",
+    "We'll share gentle new arrivals, small-batch restocks and thoughtful offers for your little one — never clutter.",
+    "",
+    `Explore the shop: ${SITE_URL}/shop`,
+    "",
+    "Buy better · Buy less · Wear more.",
+    "Babycon · Erode, Tamil Nadu",
+  ].join("\n");
+  return sendTransactionalEmail(env, { to, subject, html, text });
+}
+
+async function handleNewsletter(request: Request, env: Env) {
+  if (request.method !== "POST") {
+    return json({ error: "Method not allowed" }, 405, { allow: "POST" });
+  }
+  if (!env.BREVO_API_KEY?.trim()) {
+    return json({ error: "Newsletter signup is not configured yet." }, 503);
+  }
+  let payload: { email?: unknown } = {};
+  try {
+    payload = (await request.json()) as { email?: unknown };
+  } catch {
+    return json({ error: "Invalid request." }, 400);
+  }
+  const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) {
+    return json({ error: "Please enter a valid email address." }, 400);
+  }
+
+  try {
+    const list = await getBrevoNewsletterListId(env);
+    if (!list.id) {
+      return json({ error: list.error || "The newsletter list is unavailable right now." }, 502);
+    }
+    const upsert = await brevoApi(env, "/contacts", {
+      method: "POST",
+      body: {
+        email,
+        updateEnabled: true,
+        listIds: [list.id],
+      },
+    });
+    if (!upsert.ok) {
+      return json({ error: upsert.error || "Could not subscribe right now." }, 502);
+    }
+    const created = upsert.status === 201;
+    const welcomeEmail = created ? await sendNewsletterWelcomeEmail(env, email) : undefined;
+    return json(
+      {
+        ok: true,
+        alreadySubscribed: !created,
+        welcomeEmailSent: Boolean(welcomeEmail?.sent),
+        welcomeEmail,
+      },
+      created ? 201 : 200,
+    );
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : String(error) }, 500);
+  }
+}
+
+async function syncBrevoCustomer(
+  env: Env,
+  order: Record<string, unknown>,
+): Promise<EmailResult> {
+  if (!env.BREVO_API_KEY?.trim()) return { skipped: "BREVO_API_KEY is not configured" };
+  const email = typeof order.email === "string" ? order.email.trim() : "";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return { skipped: "order has no customer email" };
+  }
+  const fullName = typeof order.customerName === "string" ? order.customerName.trim() : "";
+  const parts = fullName.split(/\s+/).filter(Boolean);
+  const attributes: Record<string, string> = {};
+  if (parts[0]) attributes.FIRSTNAME = parts[0];
+  if (parts.length > 1) attributes.LASTNAME = parts.slice(1).join(" ");
+  const result = await brevoApi(env, "/contacts", {
+    method: "POST",
+    body: {
+      email,
+      updateEnabled: true,
+      ...(Object.keys(attributes).length ? { attributes } : {}),
+    },
+  });
+  return result.ok ? { sent: true } : { error: result.error };
+}
+
+async function sendShippingUpdateEmail(
+  env: Env,
+  order: Record<string, unknown>,
+): Promise<EmailResult> {
+  const to = typeof order.email === "string" ? order.email.trim() : "";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return { skipped: "order has no customer email" };
+  if (!env.BREVO_API_KEY?.trim() && !env.RESEND_API_KEY?.trim()) {
+    return { skipped: "BREVO_API_KEY is not configured" };
+  }
+  const fullName = typeof order.customerName === "string" ? order.customerName.trim() : "";
+  const firstName = fullName.split(/\s+/)[0] || "";
+  const number = typeof order.number === "string" ? order.number.trim() : "";
+  const total = Number(order.total) || 0;
+  const rawItems = Array.isArray(order.items)
+    ? (order.items as Record<string, unknown>[])
+    : [];
+  const itemLines = rawItems.length
+    ? rawItems.map((item) => {
+        const name = typeof item.name === "string" ? item.name : "Item";
+        const qty = Math.max(1, Number(item.quantity) || 1);
+        const meta = [
+          typeof item.size === "string" ? item.size : "",
+          typeof item.color === "string" ? item.color : "",
+        ]
+          .filter(Boolean)
+          .join(", ");
+        return `- ${name}${meta ? ` (${meta})` : ""} — qty ${qty}`;
+      })
+    : [];
+  const itemRowsHtml = rawItems.length
+    ? rawItems
+        .map((item) => {
+          const name = escapeHtml(typeof item.name === "string" ? item.name : "Item");
+          const qty = Math.max(1, Number(item.quantity) || 1);
+          const meta = escapeHtml(
+            [
+              typeof item.size === "string" ? item.size : "",
+              typeof item.color === "string" ? item.color : "",
+            ]
+              .filter(Boolean)
+              .join(", "),
+          );
+          return `<tr>
+            <td style="padding:8px 0;border-bottom:1px solid #f3e7ee;font-size:13px;color:#3c3340;">${name}${meta ? `<span style="color:#9a8a95;"> · ${meta}</span>` : ""}</td>
+            <td style="padding:8px 0;border-bottom:1px solid #f3e7ee;text-align:right;font-size:13px;color:#6f6279;">x ${qty}</td>
+          </tr>`;
+        })
+        .join("")
+    : "";
+  const subject = number
+    ? `Your Babycon order ${number} is on its way`
+    : "Your Babycon order is on its way";
+  const safeName = escapeHtml(firstName);
+  const safeNumber = escapeHtml(number);
+  const trackUrl = `${SITE_URL}/track-order`;
+
+  const html = `<!doctype html>
+<html><body style="margin:0;padding:24px;background:#fff1f5;font-family:'Quicksand',Arial,sans-serif;color:#514047;">
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #f6dfe7;border-radius:24px;padding:32px;">
+    <p style="margin:0;font-size:11px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:#b85c7a;">Babycon</p>
+    <h1 style="margin:12px 0 10px;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.25;color:#3c3340;">Your order is on its way!</h1>
+    <p style="margin:0;font-size:14px;line-height:1.7;color:#6f6279;">${firstName ? `Hi ${safeName},` : "Hi there,"} great news — your Babycon order is packed and on its way to you. Most orders arrive within 3–6 working days.</p>
+    ${number || rawItems.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 0;background:#fcf8fa;border:1px solid #f0e3ea;border-radius:18px;padding:6px 16px;">
+      ${number ? `<tr><td style="padding:8px 0;font-size:12px;color:#8a7488;">Order number</td><td style="padding:8px 0;text-align:right;font-size:13px;font-weight:700;color:#2f2347;">${safeNumber}</td></tr>` : ""}
+      <tr><td style="padding:8px 0;font-size:12px;color:#8a7488;">Order total</td><td style="padding:8px 0;text-align:right;font-size:13px;font-weight:700;color:#4a2240;">${escapeHtml(formatInr(total))}</td></tr>
+    </table>` : ""}
+    ${itemRowsHtml ? `<p style="margin:22px 0 6px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8a7488;">In this parcel</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${itemRowsHtml}</table>` : ""}
+    <p style="margin:24px 0;text-align:center;">
+      <a href="${SITE_URL}/track-order" style="display:inline-block;background:#b85c7a;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:999px;font-size:14px;font-weight:700;">Track your order</a>
+    </p>
+    <p style="margin:0;font-size:12px;line-height:1.7;color:#9a8a95;">Use order number ${safeNumber || "from your receipt"} on our tracking page. Questions? Reply to this email or WhatsApp us at +91 95979 58497.<br/>Babycon · Erode, Tamil Nadu</p>
+  </div>
+</body></html>`;
+
+  const text = [
+    firstName ? `Hi ${firstName},` : "Hi there,",
+    "",
+    "Great news — your Babycon order is packed and on its way to you. Most orders arrive within 3–6 working days.",
+    "",
+    ...(number ? [`Order number: ${number}`] : []),
+    `Order total: ${formatInr(total)}`,
+    ...(itemLines.length ? ["", "In this parcel:", ...itemLines] : []),
+    "",
+    `Track your order: ${trackUrl}`,
+    "",
+    "Questions? Reply to this email or WhatsApp +91 95979 58497.",
+    "Babycon · Erode, Tamil Nadu",
+  ].join("\n");
+
+  return sendTransactionalEmail(env, { to, toName: fullName || undefined, subject, html, text });
 }
 
 async function sendPaymentReceiptEmail(
@@ -1817,6 +2123,9 @@ async function handleAdminOrderSave(request: Request, env: Env) {
     if (!next.paymentEmailSentAt && typeof previous?.paymentEmailSentAt === "string") {
       next.paymentEmailSentAt = previous.paymentEmailSentAt;
     }
+    if (!next.shippingEmailSentAt && typeof previous?.shippingEmailSentAt === "string") {
+      next.shippingEmailSentAt = previous.shippingEmailSentAt;
+    }
 
     let paymentEmail: PaymentEmailResult | undefined;
     const nextPaymentStatus =
@@ -1837,6 +2146,17 @@ async function handleAdminOrderSave(request: Request, env: Env) {
     const previousStatus =
       typeof previous?.status === "string" ? previous.status.toUpperCase() : "";
     const nextStatus = typeof next.status === "string" ? next.status.toUpperCase() : "";
+    let shippingEmail: ShippingEmailResult | undefined;
+    const needsShippingEmail =
+      nextStatus === "SHIPPED" &&
+      nextPaymentStatus === "PAID" &&
+      !next.shippingEmailSentAt &&
+      (previousStatus !== "SHIPPED" || previousPaymentStatus !== "PAID");
+    if (needsShippingEmail) {
+      shippingEmail = await sendShippingUpdateEmail(env, next);
+      if (shippingEmail.sent) next.shippingEmailSentAt = new Date().toISOString();
+    }
+
     let reviewEmail: ReviewEmailResult | undefined;
     const needsReviewEmail =
       nextStatus === "DELIVERED" &&
@@ -1852,7 +2172,7 @@ async function handleAdminOrderSave(request: Request, env: Env) {
       VALUES (${orderId}, ${JSON.stringify(next)}::jsonb)
       ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data
     `;
-    return json({ ok: true, order: next, reviewEmail, paymentEmail });
+    return json({ ok: true, order: next, reviewEmail, paymentEmail, shippingEmail });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : String(error) }, 500);
   }
@@ -2008,11 +2328,15 @@ export default {
     }
 
     if (url.pathname === "/api/orders") {
-      return handleCreateOrder(request, env);
+      return handleCreateOrder(request, env, ctx);
     }
 
     if (url.pathname === "/api/track-order") {
       return handleTrackOrder(request, env);
+    }
+
+    if (url.pathname === "/api/newsletter") {
+      return handleNewsletter(request, env);
     }
 
     if (url.pathname === "/api/feedback") {
