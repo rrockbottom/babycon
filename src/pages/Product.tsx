@@ -146,7 +146,7 @@ export function Product() {
             <Doodle name="heart" className="doodle-float bottom-3 left-3 z-[2] size-7 opacity-90" />
           </div>
           {product.images.length > 1 && (
-            <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">
+            <div className="mt-3 flex flex-wrap gap-2">
               {product.images.map((item, index) => (
                 <button
                   key={`${item.url}-${index}`}

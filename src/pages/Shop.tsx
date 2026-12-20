@@ -101,7 +101,7 @@ export function Shop() {
       </section>
 
       <div className="sticky top-16 z-20 border-b border-line bg-white/95 backdrop-blur sm:top-[104px]">
-        <div className="container-x no-scrollbar flex items-center gap-2 overflow-x-auto py-3">
+        <div className="container-x flex flex-wrap items-center gap-2 py-3">
           <button
             onClick={() => patch({ category: "", collection: "" })}
             className={`shrink-0 rounded-full border px-4 py-2 text-[11px] font-bold uppercase tracking-[0.06em] transition ${
