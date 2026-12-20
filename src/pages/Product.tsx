@@ -265,47 +265,51 @@ export function Product() {
             </div>
           )}
 
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <div className="flex items-center rounded-full border border-line bg-white">
-              <button onClick={() => setQty((value) => Math.max(1, value - 1))} className="p-2.5 text-[#e11d48]" aria-label="Decrease">
-                <Minus className="size-3.5" />
-              </button>
-              <span className="w-8 text-center text-sm font-semibold">{qty}</span>
+          <div className="mt-5 grid gap-3 sm:flex sm:flex-wrap sm:items-center">
+            <div className="flex items-center justify-between gap-3 sm:contents">
+              <div className="flex items-center rounded-full border border-line bg-white">
+                <button onClick={() => setQty((value) => Math.max(1, value - 1))} className="p-2.5 text-[#e11d48]" aria-label="Decrease">
+                  <Minus className="size-3.5" />
+                </button>
+                <span className="w-8 text-center text-sm font-semibold">{qty}</span>
+                <button
+                  onClick={() => setQty((value) => Math.min(maxQty, value + 1))}
+                  disabled={qty >= maxQty}
+                  className="p-2.5 text-[#16a34a] disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Increase"
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              </div>
               <button
-                onClick={() => setQty((value) => Math.min(maxQty, value + 1))}
-                disabled={qty >= maxQty}
-                className="p-2.5 text-[#16a34a] disabled:cursor-not-allowed disabled:opacity-40"
-                aria-label="Increase"
+                onClick={() => toggleWish(product)}
+                aria-label="Save to wishlist"
+                className={`flex size-11 shrink-0 items-center justify-center rounded-full border transition sm:order-4 ${
+                  wished ? "border-[#e11d48] bg-[#e11d48] text-white" : "border-[#e11d48]/30 bg-white text-[#e11d48] hover:bg-[#e11d48] hover:text-white"
+                }`}
               >
-                <Plus className="size-3.5" />
+                <Heart className={`size-4 ${wished ? "fill-current" : ""}`} />
               </button>
             </div>
-            <button
-              onClick={() => add(product, { size, color, qty })}
-              disabled={available <= 0}
-              className="btn btn-primary flex-1 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-8"
-            >
-              <ShoppingBag className="size-4" /> {available > 0 ? "Add to cart" : "Out of stock"}
-            </button>
-            <button
-              onClick={() => {
-                add(product, { size, color, qty, openDrawer: false });
-                navigate("/checkout");
-              }}
-              disabled={available <= 0}
-              className="btn flex-1 bg-plum text-white hover:bg-berry disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-8"
-            >
-              <Zap className="size-4" /> Buy now
-            </button>
-            <button
-              onClick={() => toggleWish(product)}
-              aria-label="Save to wishlist"
-              className={`flex size-11 items-center justify-center rounded-full border transition ${
-                wished ? "border-[#e11d48] bg-[#e11d48] text-white" : "border-[#e11d48]/30 bg-white text-[#e11d48] hover:bg-[#e11d48] hover:text-white"
-              }`}
-            >
-              <Heart className={`size-4 ${wished ? "fill-current" : ""}`} />
-            </button>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:min-w-0 sm:flex-1">
+              <button
+                onClick={() => add(product, { size, color, qty })}
+                disabled={available <= 0}
+                className="btn btn-primary h-12 min-w-0 justify-center whitespace-nowrap px-3 text-[13px] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-1 sm:px-5 sm:text-sm"
+              >
+                <ShoppingBag className="size-4 shrink-0" /> {available > 0 ? "Add to cart" : "Out of stock"}
+              </button>
+              <button
+                onClick={() => {
+                  add(product, { size, color, qty, openDrawer: false });
+                  navigate("/checkout");
+                }}
+                disabled={available <= 0}
+                className="btn h-12 min-w-0 justify-center whitespace-nowrap bg-plum px-3 text-[13px] text-white hover:bg-berry disabled:cursor-not-allowed disabled:opacity-50 sm:flex-1 sm:px-5 sm:text-sm"
+              >
+                <Zap className="size-4 shrink-0" /> Buy now
+              </button>
+            </div>
           </div>
           {tracksVariants ? (
             <p className={`mt-2 text-[11px] font-semibold ${available > 0 ? "text-cerulean" : "text-berry"}`}>

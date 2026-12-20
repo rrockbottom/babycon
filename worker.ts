@@ -6,6 +6,7 @@
 
 import { neon } from "@neondatabase/serverless";
 import { shippingFor } from "./src/lib/commerce";
+import { buildOrderReceiptPdf, receiptFileName } from "./src/lib/receipt-pdf";
 import {
   decrementVariantStock,
   normalizeVariantStock,
@@ -26,6 +27,7 @@ interface Env {
   AUTH_SECRET?: string;
   RAZORPAY_KEY_ID?: string;
   RAZORPAY_KEY_SECRET?: string;
+  BREVO_API_KEY?: string;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
 }
@@ -585,7 +587,10 @@ async function handleHealth(env: Env) {
     },
     adminPasswordConfigured: Boolean(env.ADMIN_PASSWORD?.trim()),
     email: {
-      configured: Boolean(env.RESEND_API_KEY?.trim()),
+      configured: Boolean(env.BREVO_API_KEY?.trim() || env.RESEND_API_KEY?.trim()),
+      provider: env.BREVO_API_KEY?.trim() ? "brevo" : env.RESEND_API_KEY?.trim() ? "resend" : null,
+      brevoConfigured: Boolean(env.BREVO_API_KEY?.trim()),
+      resendConfigured: Boolean(env.RESEND_API_KEY?.trim()),
       from: env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM,
     },
     time: new Date().toISOString(),
@@ -1216,7 +1221,28 @@ async function handleCreateOrder(request: Request, env: Env) {
       `,
     ]);
     await caches.default.delete(catalogCacheKey(request));
-    return json(order, 201);
+
+    // Email the payment receipt after the paid order is safely stored. A mail
+    // provider hiccup must never fail an order that has already been charged.
+    let paymentEmail: PaymentEmailResult | undefined;
+    if (paymentStatus === "PAID") {
+      paymentEmail = await sendPaymentReceiptEmail(env, order);
+      if (paymentEmail.sent) {
+        const sentAt = new Date().toISOString();
+        const updated = { ...order, paymentEmailSentAt: sentAt };
+        try {
+          await sql`
+            UPDATE "OrderDocument"
+            SET data = ${JSON.stringify(updated)}::jsonb
+            WHERE id = ${order.id}
+          `;
+        } catch {
+          // The order is already saved; keep its original copy if this update fails.
+        }
+        return json({ ...updated, paymentEmail }, 201);
+      }
+    }
+    return json({ ...order, paymentEmail }, 201);
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : String(error) }, 500);
   }
@@ -1436,19 +1462,262 @@ async function handleAdminOrders(request: Request, env: Env) {
 }
 
 const DEFAULT_GOOGLE_REVIEW_URL = "https://g.page/r/Cd2xQzV_eBJtEAE/review";
-const DEFAULT_EMAIL_FROM = "Babycon <onboarding@resend.dev>";
+const SUPPORT_EMAIL = "babycon.clothing@gmail.com";
+const DEFAULT_EMAIL_FROM = "Babycon <babycon.clothing@gmail.com>";
+const SITE_URL = "https://www.babycon.in";
 
-type ReviewEmailResult = {
+export type EmailResult = {
   sent?: boolean;
   skipped?: string;
   error?: string;
 };
+type ReviewEmailResult = EmailResult;
+type PaymentEmailResult = EmailResult;
+
+type OutgoingEmail = {
+  to: string;
+  toName?: string;
+  subject: string;
+  html: string;
+  text: string;
+  attachment?: { name: string; contentBase64: string };
+};
+
+function parseSender(raw?: string) {
+  const value = (raw ?? "").trim();
+  const match = value.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  const email = (match ? match[2] : value).trim() || SUPPORT_EMAIL;
+  const name = (match ? match[1] : "Babycon").trim() || "Babycon";
+  return { name, email };
+}
+
+function bytesToBase64(bytes: Uint8Array) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
 
 function escapeHtml(value: string) {
   return value.replace(
     /[&<>"']/g,
     (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
   );
+}
+
+function formatInr(amount: unknown) {
+  return `Rs ${(Number(amount) || 0).toLocaleString("en-IN")}`;
+}
+
+async function sendTransactionalEmail(env: Env, message: OutgoingEmail): Promise<EmailResult> {
+  const to = message.to.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return { skipped: "order has no customer email" };
+  const brevoKey = env.BREVO_API_KEY?.trim();
+  const resendKey = env.RESEND_API_KEY?.trim();
+  if (!brevoKey && !resendKey) return { skipped: "BREVO_API_KEY is not configured" };
+  const fromRaw = env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM;
+
+  try {
+    if (brevoKey) {
+      const payload: Record<string, unknown> = {
+        sender: parseSender(fromRaw),
+        to: [message.toName ? { email: to, name: message.toName } : { email: to }],
+        subject: message.subject,
+        htmlContent: message.html,
+        textContent: message.text,
+        replyTo: { email: SUPPORT_EMAIL, name: "Babycon" },
+      };
+      if (message.attachment) {
+        payload.attachment = [
+          { name: message.attachment.name, content: message.attachment.contentBase64 },
+        ];
+      }
+      const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": brevoKey,
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as {
+          message?: string;
+          error?: string;
+        } | null;
+        return { error: body?.message || body?.error || `Brevo responded with ${response.status}` };
+      }
+      return { sent: true };
+    }
+
+    const payload: Record<string, unknown> = {
+      from: fromRaw,
+      to: [to],
+      subject: message.subject,
+      html: message.html,
+      text: message.text,
+      reply_to: SUPPORT_EMAIL,
+    };
+    if (message.attachment) {
+      payload.attachments = [
+        { filename: message.attachment.name, content: message.attachment.contentBase64 },
+      ];
+    }
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: `Bearer ${resendKey}`, "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { message?: string } | null;
+      return { error: body?.message ?? `Resend responded with ${response.status}` };
+    }
+    return { sent: true };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+async function sendPaymentReceiptEmail(
+  env: Env,
+  order: Record<string, unknown>,
+): Promise<PaymentEmailResult> {
+  const to = typeof order.email === "string" ? order.email.trim() : "";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return { skipped: "order has no customer email" };
+  if (!env.BREVO_API_KEY?.trim() && !env.RESEND_API_KEY?.trim()) {
+    return { skipped: "BREVO_API_KEY is not configured" };
+  }
+
+  const fullName = typeof order.customerName === "string" ? order.customerName.trim() : "";
+  const firstName = fullName.split(/\s+/)[0] || "";
+  const number = typeof order.number === "string" ? order.number.trim() : "";
+  const receiptNumber =
+    (typeof order.receiptNumber === "string" && order.receiptNumber.trim()) ||
+    (number ? `RCPT-${number}` : "");
+  const total = Number(order.total) || 0;
+  const rawItems = Array.isArray(order.items)
+    ? (order.items as Record<string, unknown>[])
+    : [];
+  const items = rawItems.map((item) => {
+    const qty = Math.max(1, Number(item.quantity) || 1);
+    const price = Number(item.price) || 0;
+    const meta = [
+      typeof item.size === "string" ? item.size : "",
+      typeof item.color === "string" ? item.color : "",
+    ]
+      .filter(Boolean)
+      .join(" / ");
+    return {
+      name: typeof item.name === "string" ? item.name : "Item",
+      qty,
+      price,
+      amount: price * qty,
+      meta,
+    };
+  });
+
+  const itemRowsHtml = items.length
+    ? items
+        .map(
+          (item) => `<tr>
+            <td style="padding:10px 0;border-bottom:1px solid #f0e3ea;">
+              <div style="font-size:13px;font-weight:700;color:#2f2347;">${escapeHtml(item.name)}</div>
+              ${item.meta ? `<div style="margin-top:2px;font-size:11px;color:#8a7488;">${escapeHtml(item.meta)}</div>` : ""}
+              <div style="margin-top:2px;font-size:11px;color:#8a7488;">Qty ${item.qty} &times; ${escapeHtml(formatInr(item.price))}</div>
+            </td>
+            <td style="padding:10px 0;border-bottom:1px solid #f0e3ea;text-align:right;font-size:13px;font-weight:700;color:#2f2347;white-space:nowrap;">${escapeHtml(formatInr(item.amount))}</td>
+          </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="2" style="padding:10px 0;font-size:12px;color:#6f6279;">Your items are listed in your order confirmation.</td></tr>`;
+
+  const itemLines = items.length
+    ? items.map(
+        (item) =>
+          `- ${item.name}${item.meta ? ` (${item.meta})` : ""} — ${item.qty} x ${formatInr(item.price)} = ${formatInr(item.amount)}`,
+      )
+    : ["- Items are listed in your order confirmation."];
+
+  const attachmentName = receiptFileName(order);
+  const pdfBase64 = bytesToBase64(buildOrderReceiptPdf(order));
+
+  const subject = number
+    ? `Payment successful — Babycon order ${number}`
+    : "Payment successful — your Babycon order";
+  const safeName = escapeHtml(firstName);
+  const safeNumber = escapeHtml(number || receiptNumber || "-");
+  const safeReceipt = escapeHtml(receiptNumber || "-");
+  const safeTotal = escapeHtml(formatInr(total));
+
+  const html = `<!doctype html>
+<html><body style="margin:0;padding:24px;background:#fff1f5;font-family:'Quicksand',Arial,sans-serif;color:#514047;">
+  <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #f6dfe7;border-radius:24px;padding:32px;">
+    <p style="margin:0;font-size:11px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:#b85c7a;">Babycon</p>
+    <h1 style="margin:12px 0 10px;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.25;color:#3c3340;">Payment successful</h1>
+    <p style="margin:0;font-size:14px;line-height:1.7;color:#6f6279;">${firstName ? `Hi ${safeName},` : "Hi there,"} your payment of <strong style="color:#3c3340;">${safeTotal}</strong> was successful. Thank you for shopping with Babycon — your order is confirmed and we're getting it ready.</p>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 0;background:#fcf8fa;border:1px solid #f0e3ea;border-radius:18px;padding:6px 16px;">
+      <tr>
+        <td style="padding:8px 0;font-size:12px;color:#8a7488;">Order number</td>
+        <td style="padding:8px 0;text-align:right;font-size:13px;font-weight:700;color:#2f2347;">${safeNumber}</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 0;font-size:12px;color:#8a7488;">Receipt number</td>
+        <td style="padding:8px 0;text-align:right;font-size:13px;font-weight:700;color:#2f2347;">${safeReceipt}</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 0;font-size:12px;color:#8a7488;">Payment status</td>
+        <td style="padding:8px 0;text-align:right;font-size:13px;font-weight:700;color:#157a5a;">PAID</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 0;font-size:12px;color:#8a7488;">Total paid</td>
+        <td style="padding:8px 0;text-align:right;font-size:15px;font-weight:700;color:#4a2240;">${safeTotal}</td>
+      </tr>
+    </table>
+
+    <p style="margin:22px 0 6px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8a7488;">Order summary</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${itemRowsHtml}</table>
+
+    <p style="margin:22px 0 0;font-size:13px;line-height:1.7;color:#6f6279;">Your PDF payment receipt is attached to this email (<strong style="color:#3c3340;">${escapeHtml(attachmentName)}</strong>). You can also download it from your order confirmation page.</p>
+    <p style="margin:22px 0;text-align:center;">
+      <a href="${SITE_URL}/account" style="display:inline-block;background:#b85c7a;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:999px;font-size:14px;font-weight:700;">Track your order</a>
+    </p>
+    <p style="margin:0;font-size:12px;line-height:1.7;color:#9a8a95;">Questions about your order? Reply to this email or WhatsApp us at +91 95979 58497.<br/>Thank you for shopping small.<br/>Babycon · Erode, Tamil Nadu</p>
+  </div>
+</body></html>`;
+
+  const text = [
+    firstName ? `Hi ${firstName},` : "Hi there,",
+    "",
+    `Payment successful! We received ${formatInr(total)} for your Babycon order${number ? ` ${number}` : ""}.`,
+    "",
+    `Order number: ${number || "-"}`,
+    `Receipt number: ${receiptNumber || "-"}`,
+    "Payment status: PAID",
+    `Total paid: ${formatInr(total)}`,
+    "",
+    "Order summary:",
+    ...itemLines,
+    "",
+    `Your PDF payment receipt (${attachmentName}) is attached to this email. You can also download it from your order confirmation page.`,
+    `Track your order: ${SITE_URL}/account`,
+    "",
+    "Thank you for shopping small,",
+    "Babycon · Erode, Tamil Nadu",
+    "Questions? Reply to this email or WhatsApp +91 95979 58497.",
+  ].join("\n");
+
+  return sendTransactionalEmail(env, {
+    to,
+    toName: fullName || undefined,
+    subject,
+    html,
+    text,
+    attachment: { name: attachmentName, contentBase64: pdfBase64 },
+  });
 }
 
 async function googleReviewUrlFor(sql: Sql): Promise<string> {
@@ -1467,8 +1736,6 @@ async function sendReviewRequestEmail(
   order: Record<string, unknown>,
   sql: Sql,
 ): Promise<ReviewEmailResult> {
-  const apiKey = env.RESEND_API_KEY?.trim();
-  if (!apiKey) return { skipped: "RESEND_API_KEY is not configured" };
   const to = typeof order.email === "string" ? order.email.trim() : "";
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return { skipped: "order has no customer email" };
 
@@ -1476,7 +1743,6 @@ async function sendReviewRequestEmail(
   const firstName = fullName.split(/\s+/)[0] || "";
   const number = typeof order.number === "string" ? order.number.trim() : "";
   const reviewUrl = await googleReviewUrlFor(sql);
-  const from = env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM;
   const subject = number
     ? `How was your Babycon order ${number}?`
     : "How was your Babycon order?";
@@ -1512,27 +1778,7 @@ async function sendReviewRequestEmail(
     "Babycon · Erode, Tamil Nadu",
   ].join("\n");
 
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        from,
-        to: [to],
-        subject,
-        html,
-        text,
-        reply_to: "babycon.clothing@gmail.com",
-      }),
-    });
-    if (!response.ok) {
-      const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-      return { error: payload?.message ?? `Resend responded with ${response.status}` };
-    }
-    return { sent: true };
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
-  }
+  return sendTransactionalEmail(env, { to, toName: fullName || undefined, subject, html, text });
 }
 
 async function handleAdminOrderSave(request: Request, env: Env) {
@@ -1564,9 +1810,28 @@ async function handleAdminOrderSave(request: Request, env: Env) {
     const previous = existingRows[0]?.data ?? null;
     const next = { ...(order as Record<string, unknown>) };
 
-    // Never clear a review-request stamp sent by an earlier save.
+    // Never clear an email stamp sent by an earlier save.
     if (!next.reviewEmailSentAt && typeof previous?.reviewEmailSentAt === "string") {
       next.reviewEmailSentAt = previous.reviewEmailSentAt;
+    }
+    if (!next.paymentEmailSentAt && typeof previous?.paymentEmailSentAt === "string") {
+      next.paymentEmailSentAt = previous.paymentEmailSentAt;
+    }
+
+    let paymentEmail: PaymentEmailResult | undefined;
+    const nextPaymentStatus =
+      typeof next.paymentStatus === "string" ? next.paymentStatus.toUpperCase() : "";
+    const previousPaymentStatus =
+      typeof previous?.paymentStatus === "string" ? previous.paymentStatus.toUpperCase() : "";
+    const createdAtMs = Date.parse(typeof next.createdAt === "string" ? next.createdAt : "");
+    const createdRecently = Number.isFinite(createdAtMs) && Date.now() - createdAtMs < 24 * 60 * 60 * 1000;
+    const needsPaymentEmail =
+      nextPaymentStatus === "PAID" &&
+      !next.paymentEmailSentAt &&
+      (previousPaymentStatus !== "PAID" || createdRecently);
+    if (needsPaymentEmail) {
+      paymentEmail = await sendPaymentReceiptEmail(env, next);
+      if (paymentEmail.sent) next.paymentEmailSentAt = new Date().toISOString();
     }
 
     const previousStatus =
@@ -1587,7 +1852,7 @@ async function handleAdminOrderSave(request: Request, env: Env) {
       VALUES (${orderId}, ${JSON.stringify(next)}::jsonb)
       ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data
     `;
-    return json({ ok: true, order: next, reviewEmail });
+    return json({ ok: true, order: next, reviewEmail, paymentEmail });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : String(error) }, 500);
   }

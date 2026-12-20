@@ -16,6 +16,14 @@ type OrderState = {
   total: number;
   status: string;
   paymentStatus?: Order["paymentStatus"];
+  paymentMethod?: string;
+  receiptNumber?: string;
+  customerName?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  items?: Order["items"];
+  createdAt?: string;
 };
 
 export function Success() {
@@ -35,17 +43,20 @@ export function Success() {
         id: order.id,
         number: order.number,
         userId: null,
-        email: state?.email ?? "",
+        email: state?.email ?? order.email ?? "",
+        customerName: order.customerName,
+        phone: order.phone,
+        address: order.address,
         subtotal: Number(order.subtotal) || 0,
         shipping: Number(order.shipping) || 0,
         discount: Number(order.discount) || 0,
         total: Number(order.total) || 0,
         status: order.status,
-        paymentMethod: "COD",
-        paymentStatus: order.paymentStatus,
-        receiptNumber: `RCPT-${order.number}`,
-        items: [],
-        createdAt: new Date().toISOString(),
+        paymentMethod: order.paymentMethod ?? "RAZORPAY",
+        paymentStatus: order.paymentStatus ?? "PAID",
+        receiptNumber: order.receiptNumber ?? `RCPT-${order.number}`,
+        items: order.items ?? [],
+        createdAt: order.createdAt ?? new Date().toISOString(),
       }
     : null);
 
@@ -58,7 +69,7 @@ export function Success() {
         <h1 className="mt-4 text-[30px] text-plum sm:text-[38px]">Thank you for your order</h1>
         <p className="mt-2 text-sm text-mauve">
           {order
-            ? `Order ${order.number} is confirmed. We'll email ${state?.email ?? "you"} when it ships.`
+            ? `Order ${order.number} is confirmed. A payment receipt has been emailed to ${state?.email ?? order.email ?? "your inbox"}, and you can download it below.`
             : "Your order is confirmed. A confirmation email is on its way."}
         </p>
 

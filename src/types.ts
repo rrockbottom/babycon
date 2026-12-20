@@ -111,6 +111,7 @@ export type Order = {
   razorpayPaymentId?: string | null;
   receiptNumber?: string;
   reviewEmailSentAt?: string;
+  paymentEmailSentAt?: string;
   items?: OrderItem[];
   createdAt: string;
 };
