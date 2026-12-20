@@ -452,7 +452,9 @@ html {
   pointer-events: none;
 }
 
-/* Soft colourful blobs used behind every storefront page. */
+/* Soft colourful blobs used behind every storefront page. Blob positions
+   use fixed pixel offsets (see Layout) so they never drift while <main>
+   grows as content loads, which previously caused layout shift. */
 .page-decor {
   position: absolute;
   inset: 0;

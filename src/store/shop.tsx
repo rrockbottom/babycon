@@ -113,7 +113,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
             slug: product.slug,
             name: product.name,
             price: product.price,
-            image: product.images[0]?.url ?? assetUrl("/images/banners/hero-1.jpg"),
+            image: product.images[0]?.url ?? assetUrl("/images/banners/hero-1.webp"),
             size,
             color,
             qty,
@@ -170,7 +170,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
             slug: product.slug,
             name: product.name,
             price: product.price,
-            image: product.images[0]?.url ?? assetUrl("/images/banners/hero-1.jpg"),
+            image: product.images[0]?.url ?? assetUrl("/images/banners/hero-1.webp"),
           },
         ];
       });

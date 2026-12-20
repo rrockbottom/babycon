@@ -63,10 +63,10 @@ export function Layout() {
       <Header />
       <main className="page-in relative flex-1">
         <div aria-hidden className="page-decor">
-          <span className="blob -left-24 top-[8%] size-72 bg-[#ffc9dd]" />
-          <span className="blob -right-24 top-[32%] size-80 bg-[#c6e7ff]" />
-          <span className="blob left-[22%] top-[64%] size-64 bg-[#fff0b8]" />
-          <span className="blob right-[18%] top-[86%] size-64 bg-[#e4d4ff]" />
+          <span className="blob -left-24 top-[96px] size-72 bg-[#ffc9dd]" />
+          <span className="blob -right-24 top-[420px] size-80 bg-[#c6e7ff]" />
+          <span className="blob left-[22%] top-[880px] size-64 bg-[#fff0b8]" />
+          <span className="blob right-[18%] top-[1320px] size-64 bg-[#e4d4ff]" />
           <Doodle name="star" color="#f6b73c" className="doodle-float left-4 top-[18%] size-5 opacity-60 sm:left-8 sm:size-6" />
           <Doodle name="heart" color="#ff7aa2" className="right-5 top-[26%] size-5 opacity-60 sm:right-10 sm:size-6" />
           <Doodle name="sparkle" color="#b388ff" className="doodle-float left-[8%] top-[48%] size-4 opacity-60 sm:size-5" />

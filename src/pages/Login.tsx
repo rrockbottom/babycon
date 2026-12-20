@@ -49,7 +49,7 @@ export function Login() {
       <div className="mx-auto grid max-w-4xl grid-cols-1 overflow-hidden rounded-3xl border border-line bg-white md:grid-cols-2">
         <div className="relative hidden bg-plum p-8 text-white md:block">
           <img
-            src={assetUrl("/images/collections/collection-new-born-essentials.jpg")}
+            src={assetUrl("/images/collections/collection-new-born-essentials.webp")}
             alt=""
             className="absolute inset-0 size-full object-cover opacity-30"
           />

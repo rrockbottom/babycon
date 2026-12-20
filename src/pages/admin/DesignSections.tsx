@@ -52,8 +52,8 @@ export function BannersSection({
       eyebrow: "New banner",
       headline: "A gentle new story",
       body: "Tell parents what makes this collection special.",
-      image: "/images/banners/hero-1.jpg",
-      mobileImage: "/images/banners/hero-1.jpg",
+      image: "/images/banners/hero-1.webp",
+      mobileImage: "/images/banners/hero-1.webp",
       ctaLabel: "Shop now",
       ctaHref: "/shop",
     };
@@ -266,7 +266,7 @@ export function CategoriesSection({
       name: "New category",
       slug: `new-category-${Date.now().toString(36).slice(-4)}`,
       description: null,
-      image: "/images/reference/cat-baby-clothing.jpg",
+      image: "/images/reference/cat-baby-clothing.webp",
       sortOrder: categories.length,
     };
     update((next) => {
@@ -721,7 +721,7 @@ export function CollectionsSection({
       slug: `new-collection-${Date.now().toString(36).slice(-4)}`,
       eyebrow: "Collection",
       description: "",
-      image: "/images/reference/cat-baby-clothing.jpg",
+      image: "/images/reference/cat-baby-clothing.webp",
       videoUrl: null,
       sortOrder: collections.length,
       isFeatured: false,

@@ -3,7 +3,7 @@ import { assetUrl } from "../lib/assets";
 import { loadCatalog, useCatalogVersion } from "../lib/catalog-store";
 
 const DEFAULT_VIDEO = "/videos/hero.mp4";
-const DEFAULT_POSTER = "/images/banners/hero-1.jpg";
+const DEFAULT_POSTER = "/images/banners/hero-1.webp";
 
 export function VideoBackdrop({ opacity = 0.14 }: { opacity?: number }) {
   const version = useCatalogVersion();

@@ -329,10 +329,10 @@ export function Home() {
       [
         ...top.map((product) => product.images[0]?.url).filter((url): url is string => Boolean(url)),
         ...collections.map((collection) => collection.image).filter((url): url is string => Boolean(url)),
-        "/images/banners/story.jpg",
-        "/images/banners/editorial-girl.jpg",
-        "/images/banners/editorial-boy.jpg",
-        "/images/banners/hero-2.jpg",
+        "/images/banners/story.webp",
+        "/images/banners/editorial-girl.webp",
+        "/images/banners/editorial-boy.webp",
+        "/images/banners/hero-2.webp",
       ],
     ),
   ).slice(0, 6);

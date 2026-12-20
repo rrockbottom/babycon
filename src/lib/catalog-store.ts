@@ -281,7 +281,7 @@ function baseData(): CatalogData {
     testimonials: baseCatalog.testimonials,
     faqs: baseCatalog.faqs,
     heroVideo: "/videos/hero.mp4",
-    heroPoster: "/images/banners/hero-1.jpg",
+    heroPoster: "/images/banners/hero-1.webp",
     ageGroups: defaultAgeGroups.map((group) => ({ ...group })),
     ageImages: [...defaultAgeImages],
     movingSentences: [...defaultMovingSentences],
