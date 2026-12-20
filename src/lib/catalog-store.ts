@@ -380,24 +380,36 @@ const REMOTE_TTL_MS = 15_000;
 let remotePromise: Promise<CatalogData | null> | null = null;
 let remoteFetchedAt = 0;
 
+type EarlyCatalogWindow = Window & {
+  __babyconCatalogPromise?: Promise<{ catalog?: Partial<CatalogData> | null } | null>;
+};
+
 async function fetchRemoteCatalog(fresh = false): Promise<CatalogData | null> {
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6_000);
-    let response: Response;
-    try {
-      response = await fetch(`/api/catalog${fresh ? "?fresh=1" : ""}`, {
-        signal: controller.signal,
-        headers: { accept: "application/json" },
-        cache: "no-cache",
-      });
-    } finally {
-      clearTimeout(timer);
+    let payload: { catalog?: Partial<CatalogData> | null } | null;
+    const early = (window as EarlyCatalogWindow).__babyconCatalogPromise;
+    if (early && !fresh) {
+      delete (window as EarlyCatalogWindow).__babyconCatalogPromise;
+      payload = await early;
+      if (!payload) return null;
+    } else {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6_000);
+      let response: Response;
+      try {
+        response = await fetch(`/api/catalog${fresh ? "?fresh=1" : ""}`, {
+          signal: controller.signal,
+          headers: { accept: "application/json" },
+          cache: "no-cache",
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!response.ok) return null;
+      const type = response.headers.get("content-type") ?? "";
+      if (!type.includes("application/json")) return null;
+      payload = (await response.json()) as { catalog?: Partial<CatalogData> | null };
     }
-    if (!response.ok) return null;
-    const type = response.headers.get("content-type") ?? "";
-    if (!type.includes("application/json")) return null;
-    const payload = (await response.json()) as { catalog?: Partial<CatalogData> | null };
     const catalog = payload?.catalog;
     if (!catalog || !Array.isArray(catalog.products)) return null;
     return normalizeCatalog(catalog);

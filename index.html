@@ -30,6 +30,19 @@
     <meta name="twitter:image" content="https://www.babycon.in/images/reference/hero-sale.jpg" />
     <title>Babycon — Gentle beginnings, thoughtfully made</title>
     <link rel="preconnect" href="https://checkout.razorpay.com" />
+    <script>
+      // Start the catalog fetch immediately, in parallel with the JS bundle,
+      // so hero/product data is ready by the first React paint (faster LCP).
+      window.__babyconCatalogPromise = fetch("/api/catalog", {
+        headers: { accept: "application/json" },
+      })
+        .then(function (r) {
+          return r.ok ? r.json() : null;
+        })
+        .catch(function () {
+          return null;
+        });
+    </script>
     <link
       rel="preload"
       as="image"
@@ -44,6 +57,7 @@
       media="(min-width: 640px)"
       fetchpriority="high"
     />
+    <link rel="preload" as="image" href="/images/banners/hero-2.webp" fetchpriority="high" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
