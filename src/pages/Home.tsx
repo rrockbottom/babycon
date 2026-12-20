@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -17,9 +17,14 @@ import {
 import { api, money } from "../lib/api";
 import type { Banner, ContactInfo, HomeData, InstagramFeedItem } from "../types";
 import { ProductCard } from "../components/ProductCard";
-import { FeedbackModal } from "../components/FeedbackModal";
 import { fetchFeedback, type FeedbackEntry } from "../lib/feedback";
-import { InstagramMedia } from "../components/InstagramMedia";
+
+const FeedbackModal = lazy(() =>
+  import("../components/FeedbackModal").then((module) => ({ default: module.FeedbackModal })),
+);
+const InstagramMedia = lazy(() =>
+  import("../components/InstagramMedia").then((module) => ({ default: module.InstagramMedia })),
+);
 import { Doodle } from "../components/Doodles";
 import { assetUrl, responsiveSrcSet } from "../lib/assets";
 import { isInstagramUrl } from "../lib/instagram";
@@ -178,7 +183,9 @@ function InstagramEmbed({ item }: { item: InstagramFeedItem }) {
     <figure className="shrink-0 w-[220px] sm:w-[260px] overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
       <div className="aspect-[9/16] w-full bg-blush">
         {active && instagram ? (
-          <InstagramMedia url={item.url} caption={item.caption} className="size-full" aspectClassName="size-full" />
+          <Suspense fallback={null}>
+            <InstagramMedia url={item.url} caption={item.caption} className="size-full" aspectClassName="size-full" />
+          </Suspense>
         ) : active && src ? (
           <iframe
             src={src}
@@ -672,7 +679,11 @@ export function Home() {
         <div className="container-x pb-10 text-center text-sm text-mauve">Loading the soft things…</div>
       )}
 
-      <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} source="site" />
+      {feedbackOpen ? (
+        <Suspense fallback={null}>
+          <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} source="site" />
+        </Suspense>
+      ) : null}
     </>
   );
 }

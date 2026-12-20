@@ -2,9 +2,11 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { Header } from "./Header";
-import { Footer } from "./Footer";
-import { CartDrawer } from "./CartDrawer";
 
+const Footer = lazy(() => import("./Footer").then((module) => ({ default: module.Footer })));
+const CartDrawer = lazy(() =>
+  import("./CartDrawer").then((module) => ({ default: module.CartDrawer })),
+);
 const FloatingActions = lazy(() =>
   import("./FloatingActions").then((module) => ({ default: module.FloatingActions })),
 );
@@ -16,15 +18,22 @@ export function Layout() {
   const location = useLocation();
   const { pathname } = location;
   const navigate = useNavigate();
-  const { notice } = useShop();
+  const { notice, drawerOpen } = useShop();
   const [showFloating, setShowFloating] = useState(false);
+  const [cartDrawerReady, setCartDrawerReady] = useState(false);
 
-  // Floating feedback/chat actions are non-critical: load them after the
-  // first paint so they never compete with the hero content.
+  // Floating feedback/chat actions and the footer are non-critical: load
+  // them after the first paint so they never compete with the hero content.
+  // The cart drawer loads the first time it is opened and then stays mounted
+  // so its close transition still runs.
   useEffect(() => {
     const idle = window.setTimeout(() => setShowFloating(true), 2500);
     return () => window.clearTimeout(idle);
   }, []);
+
+  useEffect(() => {
+    if (drawerOpen) setCartDrawerReady(true);
+  }, [drawerOpen]);
 
   function goBack() {
     if (location.key !== "default") navigate(-1);
@@ -107,8 +116,14 @@ export function Layout() {
           <Outlet />
         </div>
       </main>
-      <Footer />
-      <CartDrawer />
+      <Suspense fallback={null}>
+        <Footer />
+      </Suspense>
+      {cartDrawerReady ? (
+        <Suspense fallback={null}>
+          <CartDrawer />
+        </Suspense>
+      ) : null}
       {showFloating ? (
         <Suspense fallback={null}>
           <FloatingActions />
