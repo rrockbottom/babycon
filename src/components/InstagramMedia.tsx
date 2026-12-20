@@ -26,7 +26,31 @@ export function InstagramMedia({
   const [playing, setPlaying] = useState(true);
   const [muted, setMuted] = useState(true);
   const [showPauseHint, setShowPauseHint] = useState(false);
+  const [visible, setVisible] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  // Only mount (and autoplay) the video when it scrolls into view, so pages
+  // with reels do not pay for every stream up front.
+  useEffect(() => {
+    const node = wrapRef.current;
+    if (!node || visible) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "200px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [visible]);
 
   useEffect(() => {
     setFailed(false);
@@ -36,6 +60,7 @@ export function InstagramMedia({
       setMedia(null);
       return;
     }
+    if (!visible) return;
     let active = true;
     setMedia(undefined);
     loadInstagramMedia(url).then((data) => {
@@ -44,7 +69,7 @@ export function InstagramMedia({
     return () => {
       active = false;
     };
-  }, [instagram, url]);
+  }, [instagram, url, visible]);
 
   if (!instagram) return null;
 
@@ -71,8 +96,8 @@ export function InstagramMedia({
   }
 
   return (
-    <div className={`group relative overflow-hidden bg-blush ${aspectClassName} ${className}`}>
-      {hasVideo ? (
+    <div ref={wrapRef} className={`group relative overflow-hidden bg-blush ${aspectClassName} ${className}`}>
+      {hasVideo && visible ? (
         <>
           <video
             ref={videoRef}

@@ -38,7 +38,7 @@ export function Layout() {
     window.addEventListener("focus", refresh);
     window.addEventListener("storage", onStorage);
     document.addEventListener("visibilitychange", refresh);
-    const timer = window.setInterval(refresh, 30_000);
+    const timer = window.setInterval(refresh, 120_000);
     return () => {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("storage", onStorage);

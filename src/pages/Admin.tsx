@@ -467,7 +467,7 @@ function AdminConsole({
       >
         <div className="flex h-[76px] items-center justify-between border-b border-line px-5">
           <div>
-            <Link to="/" className="inline-flex" aria-label="Babycon home">
+            <Link to="/" className="inline-flex">
               <Logo className="h-8" />
             </Link>
             <p className="mt-0.5 text-[9px] uppercase tracking-[0.2em] text-mauve">Studio</p>

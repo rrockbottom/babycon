@@ -24,8 +24,9 @@ export function ProductCard({ product }: { product: ProductCardType }) {
           {product.images[0] ? (
             <img
               src={assetUrl(product.images[0].url)}
-              alt={product.images[0].altText || product.name}
+              alt=""
               loading="lazy"
+              decoding="async"
               className="absolute inset-0 size-full object-cover transition-all duration-700 group-hover:scale-105 group-hover:opacity-0"
             />
           ) : null}

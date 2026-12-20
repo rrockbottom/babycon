@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Leaf,
+  Play,
   Quote,
   ShieldCheck,
   Star,
@@ -149,15 +150,36 @@ function embedUrl(rawUrl: string): string | null {
   return null;
 }
 
+function youtubeId(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.replace(/^www\./, "");
+    if (host === "youtu.be") return parsed.pathname.replace(/^\//, "") || null;
+    if (host === "youtube.com" || host === "m.youtube.com") {
+      return (
+        parsed.searchParams.get("v") ||
+        parsed.pathname.match(/^\/(?:embed|shorts)\/([^/?]+)/)?.[1] ||
+        null
+      );
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 function InstagramEmbed({ item }: { item: InstagramFeedItem }) {
+  const [active, setActive] = useState(false);
   const src = embedUrl(item.url);
   const instagram = isInstagramUrl(item.url);
+  const videoId = youtubeId(item.url);
+  const playLabel = item.caption ? `Play video: ${item.caption}` : "Play video";
   return (
     <figure className="shrink-0 w-[220px] sm:w-[260px] overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
       <div className="aspect-[9/16] w-full bg-blush">
-        {instagram ? (
+        {active && instagram ? (
           <InstagramMedia url={item.url} caption={item.caption} className="size-full" aspectClassName="size-full" />
-        ) : src ? (
+        ) : active && src ? (
           <iframe
             src={src}
             title={item.caption || "Babycon Instagram video"}
@@ -166,6 +188,36 @@ function InstagramEmbed({ item }: { item: InstagramFeedItem }) {
             allowFullScreen
             className="size-full"
           />
+        ) : src || instagram ? (
+          <button
+            type="button"
+            onClick={() => setActive(true)}
+            aria-label={playLabel}
+            className="group/play relative block size-full cursor-pointer overflow-hidden"
+          >
+            {videoId ? (
+              <img
+                src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="size-full object-cover"
+              />
+            ) : (
+              <span className="flex size-full flex-col items-center justify-center gap-2 bg-[linear-gradient(160deg,#97355a,#b85c7a_55%,#efa3bd)] px-4 text-center text-white">
+                <AtSign className="size-8" aria-hidden />
+                <span className="text-xs font-bold uppercase tracking-[0.14em]">Watch video</span>
+                <span className="line-clamp-3 text-[11px] font-medium normal-case tracking-normal text-white/85">
+                  {item.caption || "Babycon on Instagram"}
+                </span>
+              </span>
+            )}
+            <span className="absolute inset-0 flex items-center justify-center">
+              <span className="flex size-14 items-center justify-center rounded-full bg-black/45 text-white shadow-lg backdrop-blur-sm transition group-hover/play:scale-110 group-hover/play:bg-black/60">
+                <Play className="ml-0.5 size-6 fill-current" aria-hidden />
+              </span>
+            </span>
+          </button>
         ) : (
           <div className="flex size-full flex-col items-center justify-center gap-1 px-3 text-center text-xs font-semibold text-berry">
             <AtSign className="size-6" />
@@ -321,8 +373,9 @@ export function Home() {
                     <span className="relative block size-[70px] rounded-full bg-blush p-[3px] transition duration-500 group-hover:-translate-y-1 group-hover:bg-rose min-[360px]:size-[80px] sm:size-[92px]">
                       <img
                         src={assetUrl(age.image)}
-                        alt={age.label}
+                        alt=""
                         loading="lazy"
+                        decoding="async"
                         className="relative size-full rounded-full border-[2px] border-white object-cover shadow-sm"
                       />
                     </span>
@@ -351,7 +404,6 @@ export function Home() {
                   index === activeSlide ? "opacity-100" : "pointer-events-none opacity-0"
                 }`}
                 inert={index !== activeSlide}
-                aria-label={promo.alt}
               >
                 <picture>
                   <source media="(max-width: 639px)" srcSet={assetUrl(promo.mobile)} />
@@ -359,7 +411,9 @@ export function Home() {
                     src={assetUrl(promo.desktop)}
                     alt={promo.alt}
                     loading={index === 0 ? "eager" : "lazy"}
-                    className={`size-full object-cover transition-transform duration-[6000ms] ${index === activeSlide ? "scale-[1.02]" : "scale-100"}`}
+                    fetchPriority={index === 0 ? "high" : "auto"}
+                    decoding={index === 0 ? "sync" : "async"}
+                    className="size-full object-cover"
                   />
                 </picture>
               </Link>
@@ -447,8 +501,9 @@ export function Home() {
               <span className="relative block aspect-square overflow-hidden rounded-[28px] border border-line bg-blush shadow-[0_18px_40px_-32px_rgba(81,64,71,0.45)] transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_24px_50px_-30px_rgba(81,64,71,0.38)]">
                 <img
                   src={assetUrl(category.image)}
-                  alt={category.name}
+                  alt=""
                   loading="lazy"
+                  decoding="async"
                   className="size-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
                 <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-plum/20 to-transparent opacity-0 transition group-hover:opacity-100" />
@@ -476,8 +531,9 @@ export function Home() {
                   {product.images[0] ? (
                     <img
                       src={assetUrl(product.images[0].url)}
-                      alt={product.images[0].altText || product.name}
+                      alt=""
                       loading="lazy"
+                      decoding="async"
                       className="size-full object-cover transition-transform duration-700 group-hover:scale-105"
                     />
                   ) : null}

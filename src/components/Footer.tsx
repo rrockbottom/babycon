@@ -135,7 +135,7 @@ export function Footer() {
       <div className="bg-baker text-plum">
         <div className="container-x grid grid-cols-1 gap-10 py-12 lg:grid-cols-[1.05fr_1.65fr] lg:gap-16 lg:py-14">
           <div>
-            <Link to="/" className="inline-flex" aria-label="Babycon home">
+            <Link to="/" className="inline-flex">
               <Logo plaque className="h-8" />
             </Link>
 

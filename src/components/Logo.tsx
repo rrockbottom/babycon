@@ -30,9 +30,9 @@ export function Logo({ className = "h-10", plaque = false, plaqueClassName = "" 
     >
       <defs>
         <linearGradient id={wordId} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#e11d48" />
-          <stop offset="0.55" stopColor="#b85c7a" />
-          <stop offset="1" stopColor="#f472b6" />
+          <stop offset="0" stopColor="#c21847" />
+          <stop offset="0.55" stopColor="#97355a" />
+          <stop offset="1" stopColor="#d1497f" />
         </linearGradient>
         <linearGradient id={faceId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#ffe4ec" />

@@ -104,7 +104,7 @@ export function AdminGate({ onUnlocked }: { onUnlocked: () => void }) {
         <div aria-hidden className="pointer-events-none absolute -bottom-36 -left-24 size-[26rem] rounded-full bg-cerulean/20 blur-3xl" />
         <div aria-hidden className="pointer-events-none absolute right-16 top-1/3 size-40 rounded-full border border-cream/10" />
 
-        <Link to="/" className="relative inline-flex" aria-label="Babycon home">
+        <Link to="/" className="relative inline-flex">
           <Logo plaque className="h-9" />
         </Link>
 
@@ -134,7 +134,7 @@ export function AdminGate({ onUnlocked }: { onUnlocked: () => void }) {
 
       <main className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-8">
         <div className="w-full max-w-[420px]">
-          <Link to="/" className="mb-8 inline-flex lg:hidden" aria-label="Babycon home">
+          <Link to="/" className="mb-8 inline-flex lg:hidden">
             <Logo className="h-10" />
           </Link>
 
