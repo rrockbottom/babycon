@@ -139,7 +139,8 @@ export function FeedbackModal({
               Thank you, {saved.name.split(" ")[0]}!
             </h2>
             <p className="mt-2 text-[13px] leading-relaxed text-mauve">
-              Your {saved.rating}-star feedback is saved and now shows on the Babycon website.
+              Your {saved.rating}-star feedback is saved and will appear on the Babycon website once our
+              team approves it.
             </p>
             <div className="mt-4 rounded-2xl bg-blush/60 p-4 text-left">
               <div className="flex items-center gap-0.5">
@@ -193,8 +194,8 @@ export function FeedbackModal({
             </div>
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-mauve">
               {isOrder
-                ? "Your payment was successful. Tell us about the fabrics, fit and delivery — your note appears on our website and you can share it on Google too."
-                : "Loved something, or have an idea for us? Your note appears on our website and you can share it on Google too."}
+                ? "Your payment was successful. Tell us about the fabrics, fit and delivery — your note is reviewed by our team for the website, and you can share it on Google too."
+                : "Loved something, or have an idea for us? Your note is reviewed by our team for the website, and you can share it on Google too."}
             </p>
 
             <form className="mt-4 grid gap-3" onSubmit={handleSubmit}>
@@ -271,7 +272,7 @@ export function FeedbackModal({
                 {status === "sending" ? "Saving your feedback…" : "Submit feedback"}
               </button>
               <p className="text-center text-[10px] leading-relaxed text-mauve">
-                Submitting saves your review on babycon.in and opens our Google review page so you can add it there as well.
+                Submitting sends your review for approval on babycon.in and opens our Google review page so you can add it there as well.
               </p>
             </form>
           </>

@@ -735,6 +735,13 @@ function cleanFeedbackText(value: unknown, maxLength: number) {
   return text.slice(0, maxLength);
 }
 
+type FeedbackStatus = "pending" | "approved" | "rejected";
+
+function feedbackStatus(entry: Record<string, unknown>): FeedbackStatus {
+  const value = typeof entry.status === "string" ? entry.status.toLowerCase() : "";
+  return value === "approved" || value === "rejected" ? value : "pending";
+}
+
 function publicFeedback(entry: Record<string, unknown>) {
   return {
     id: entry.id,
@@ -747,6 +754,15 @@ function publicFeedback(entry: Record<string, unknown>) {
   };
 }
 
+function adminFeedback(entry: Record<string, unknown>) {
+  return {
+    ...publicFeedback(entry),
+    email: typeof entry.email === "string" ? entry.email : "",
+    status: feedbackStatus(entry),
+    updatedAt: typeof entry.updatedAt === "string" ? entry.updatedAt : undefined,
+  };
+}
+
 async function handleFeedback(request: Request, env: Env) {
   const sql = getSql(env);
 
@@ -754,8 +770,11 @@ async function handleFeedback(request: Request, env: Env) {
     if (!sql) return json({ feedback: [] });
     try {
       await ensureSchema(sql);
+      // Only reviews approved by the admin are shown on the storefront.
       const rows = (await sql`
-        SELECT data FROM "FeedbackDocument" ORDER BY created_at DESC LIMIT 60
+        SELECT data FROM "FeedbackDocument"
+        WHERE coalesce(data->>'status', 'pending') = 'approved'
+        ORDER BY created_at DESC LIMIT 60
       `) as { data: Record<string, unknown> }[];
       return json({ feedback: rows.map((row) => publicFeedback(row.data)) });
     } catch {
@@ -784,6 +803,7 @@ async function handleFeedback(request: Request, env: Env) {
   const email = cleanFeedbackText(payload.email, 160);
   const orderNumber = cleanFeedbackText(payload.orderNumber, 40);
   const source = payload.source === "order" ? "order" : "site";
+  const createdAt = new Date().toISOString();
   const entry = {
     id: `fb_${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`,
     name,
@@ -792,7 +812,9 @@ async function handleFeedback(request: Request, env: Env) {
     message,
     source,
     orderNumber,
-    createdAt: new Date().toISOString(),
+    status: "pending" as FeedbackStatus,
+    createdAt,
+    updatedAt: createdAt,
   };
 
   try {
@@ -802,6 +824,74 @@ async function handleFeedback(request: Request, env: Env) {
       VALUES (${entry.id}, ${JSON.stringify(entry)}::jsonb)
     `;
     return json({ ok: true, feedback: publicFeedback(entry) }, 201);
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : String(error) }, 500);
+  }
+}
+
+async function handleAdminFeedbackList(request: Request, env: Env) {
+  if (!(await isAuthorized(request, env))) return json({ error: "Unauthorized" }, 401);
+  if (request.method !== "GET") {
+    return json({ error: "Method not allowed" }, 405, { allow: "GET" });
+  }
+  const sql = getSql(env);
+  if (!sql) return json({ feedback: [] });
+  try {
+    await ensureSchema(sql);
+    const rows = (await sql`
+      SELECT data FROM "FeedbackDocument" ORDER BY created_at DESC LIMIT 500
+    `) as { data: Record<string, unknown> }[];
+    return json({ feedback: rows.map((row) => adminFeedback(row.data)) });
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : String(error) }, 500);
+  }
+}
+
+async function handleAdminFeedbackUpdate(request: Request, env: Env, id: string) {
+  if (!(await isAuthorized(request, env))) return json({ error: "Unauthorized" }, 401);
+  if (request.method !== "PUT" && request.method !== "PATCH") {
+    return json({ error: "Method not allowed" }, 405, { allow: "PUT, PATCH" });
+  }
+  const sql = getSql(env);
+  if (!sql) return json({ error: "DATABASE_URL is not configured" }, 503);
+  let payload: { status?: unknown };
+  try {
+    payload = (await request.json()) as typeof payload;
+  } catch {
+    return json({ error: "Invalid request." }, 400);
+  }
+  const raw = typeof payload.status === "string" ? payload.status.toLowerCase() : "";
+  if (raw !== "pending" && raw !== "approved" && raw !== "rejected") {
+    return json({ error: "Status must be pending, approved or rejected." }, 400);
+  }
+  const status = raw as FeedbackStatus;
+  try {
+    await ensureSchema(sql);
+    const patch = JSON.stringify({ status, updatedAt: new Date().toISOString() });
+    const rows = (await sql`
+      UPDATE "FeedbackDocument"
+      SET data = data || ${patch}::jsonb
+      WHERE id = ${id}
+      RETURNING data
+    `) as { data: Record<string, unknown> }[];
+    if (!rows.length) return json({ error: "Review not found." }, 404);
+    return json({ ok: true, feedback: adminFeedback(rows[0].data) });
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : String(error) }, 500);
+  }
+}
+
+async function handleAdminFeedbackDelete(request: Request, env: Env, id: string) {
+  if (!(await isAuthorized(request, env))) return json({ error: "Unauthorized" }, 401);
+  if (request.method !== "DELETE") {
+    return json({ error: "Method not allowed" }, 405, { allow: "DELETE" });
+  }
+  const sql = getSql(env);
+  if (!sql) return json({ error: "DATABASE_URL is not configured" }, 503);
+  try {
+    await ensureSchema(sql);
+    await sql`DELETE FROM "FeedbackDocument" WHERE id = ${id}`;
+    return json({ ok: true });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : String(error) }, 500);
   }
@@ -2092,7 +2182,7 @@ async function sendReviewRequestEmail(
       <h1 style="margin:10px 0 0;font-family:Georgia,'Times New Roman',serif;font-size:26px;line-height:1.25;color:#ffffff;">${firstName ? `Hi ${safeName}, how was your order?` : "How was your order?"}</h1>
     </div>
     <div style="padding:26px 32px 32px;">
-      <p style="margin:0;font-size:14px;line-height:1.7;color:#6f6279;">${safeNumber ? `Your order <strong style="color:#514047;">${safeNumber}</strong> has been delivered.` : "Your order has been delivered."} We hope your little one loves it! Share a quick review — it appears on our website, and you can post the same note on Google in one tap.</p>
+      <p style="margin:0;font-size:14px;line-height:1.7;color:#6f6279;">${safeNumber ? `Your order <strong style="color:#514047;">${safeNumber}</strong> has been delivered.` : "Your order has been delivered."} We hope your little one loves it! Share a quick review — our team reviews it for our website, and you can post the same note on Google in one tap.</p>
       <p style="margin:24px 0 12px;text-align:center;">
         <a href="${safeFeedbackUrl}" style="display:inline-block;background:#b85c7a;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:999px;font-size:14px;font-weight:700;">Write a review</a>
       </p>
@@ -2109,7 +2199,7 @@ async function sendReviewRequestEmail(
       ? `Your Babycon order ${number} has been delivered. We hope your little one loves it!`
       : "Your Babycon order has been delivered. We hope your little one loves it!",
     "",
-    "Share a quick review — it appears on our website, and you can post it on Google in one tap:",
+    "Share a quick review — our team reviews it for our website, and you can post it on Google in one tap:",
     feedbackUrl,
     "",
     `Or leave a Google review directly: ${reviewUrl}`,
@@ -2426,6 +2516,19 @@ export default {
       const id = decodeURIComponent(url.pathname.slice("/api/admin/orders/".length));
       if (request.method === "DELETE") return handleAdminOrderDelete(request, env, id);
       return json({ error: "Method not allowed" }, 405, { allow: "DELETE" });
+    }
+
+    if (url.pathname === "/api/admin/feedback") {
+      return handleAdminFeedbackList(request, env);
+    }
+
+    if (url.pathname.startsWith("/api/admin/feedback/")) {
+      const id = decodeURIComponent(url.pathname.slice("/api/admin/feedback/".length));
+      if (request.method === "PUT" || request.method === "PATCH") {
+        return handleAdminFeedbackUpdate(request, env, id);
+      }
+      if (request.method === "DELETE") return handleAdminFeedbackDelete(request, env, id);
+      return json({ error: "Method not allowed" }, 405, { allow: "PUT, PATCH, DELETE" });
     }
 
     if (url.pathname === "/api/admin/storage") {

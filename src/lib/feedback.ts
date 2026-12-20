@@ -1,4 +1,8 @@
+import { adminAuthHeaders } from "./admin-session";
+
 export const GOOGLE_REVIEW_URL = "https://g.page/r/Cd2xQzV_eBJtEAE/review";
+
+export type FeedbackStatus = "pending" | "approved" | "rejected";
 
 export type FeedbackEntry = {
   id: string;
@@ -8,6 +12,12 @@ export type FeedbackEntry = {
   source?: "site" | "order";
   orderNumber?: string;
   createdAt: string;
+};
+
+export type AdminFeedbackEntry = FeedbackEntry & {
+  email: string;
+  status: FeedbackStatus;
+  updatedAt?: string;
 };
 
 export type FeedbackInput = {
@@ -55,4 +65,45 @@ export function notifyFeedbackUpdated() {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event("babycon:feedback"));
   }
+}
+
+async function adminFeedbackRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    headers: {
+      accept: "application/json",
+      ...(init?.body ? { "content-type": "application/json" } : {}),
+      ...adminAuthHeaders(),
+      ...(init?.headers ?? {}),
+    },
+  });
+  const type = response.headers.get("content-type") ?? "";
+  const data = type.includes("application/json")
+    ? ((await response.json()) as { error?: string } & T)
+    : null;
+  if (!response.ok || !data) {
+    throw new Error(data?.error || "Could not complete that request right now.");
+  }
+  return data;
+}
+
+export async function fetchAdminFeedback(): Promise<AdminFeedbackEntry[]> {
+  const data = await adminFeedbackRequest<{ feedback?: AdminFeedbackEntry[] }>("/api/admin/feedback");
+  return Array.isArray(data.feedback) ? data.feedback : [];
+}
+
+export async function setFeedbackStatus(id: string, status: FeedbackStatus): Promise<AdminFeedbackEntry> {
+  const data = await adminFeedbackRequest<{ feedback: AdminFeedbackEntry }>(
+    `/api/admin/feedback/${encodeURIComponent(id)}`,
+    { method: "PUT", body: JSON.stringify({ status }) },
+  );
+  notifyFeedbackUpdated();
+  return data.feedback;
+}
+
+export async function deleteAdminFeedback(id: string): Promise<void> {
+  await adminFeedbackRequest<{ ok: boolean }>(`/api/admin/feedback/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  notifyFeedbackUpdated();
 }

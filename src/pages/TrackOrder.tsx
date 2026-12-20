@@ -246,8 +246,8 @@ export function TrackOrder() {
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-mauve">
                       {delivered
-                        ? "Share a quick review — it appears on our website and you can post it on Google too."
-                        : "Leave feedback for your order — it appears on our website and you can share it on Google too."}
+                        ? "Share a quick review — our team reviews it for the website, and you can post it on Google too."
+                        : "Leave feedback for your order — our team reviews it for the website, and you can share it on Google too."}
                     </p>
                   </div>
                   <button
