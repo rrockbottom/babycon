@@ -135,9 +135,9 @@ function productDetail(catalog: CatalogData, slug: string): ProductDetail {
     care: product.care ?? null,
     tags: product.tags ?? [],
     collections: product.collections,
-    reviews: [...product.reviews].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    ) as Review[],
+    reviews: [...product.reviews]
+      .filter((review) => !review.hidden)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) as Review[],
     related: (() => {
       const selected = (product.relatedSlugs ?? [])
         .map((slug) => catalog.products.find((item) => item.slug === slug && item.id !== product.id))
@@ -166,7 +166,7 @@ function homeData(catalog: CatalogData): HomeData {
     featured: newIn.slice(0, 8).map(toCard),
     topSelling: topSelling.map(toCard),
     banners: catalog.banners as Banner[],
-    testimonials: catalog.testimonials as Testimonial[],
+    testimonials: (catalog.testimonials as Testimonial[]).filter((item) => !item.hidden),
     faqs: catalog.faqs as Faq[],
     movingSentences: catalog.movingSentences ?? [],
     instagramFeed: catalog.instagramFeed ?? [],

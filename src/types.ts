@@ -30,6 +30,7 @@ export type Review = {
   title: string | null;
   body: string;
   createdAt: string;
+  hidden?: boolean;
 };
 
 export type ProductDetail = ProductCard & {
@@ -123,6 +124,7 @@ export type Testimonial = {
   location: string | null;
   quote: string;
   rating: number;
+  hidden?: boolean;
 };
 
 export type Faq = { id: string; question: string; answer: string; category: string | null };

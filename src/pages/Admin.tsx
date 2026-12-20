@@ -415,7 +415,9 @@ function AdminConsole({
   );
 
   const content = useMemo(() => {
-    if (section === "reviews") return <ReviewsSection notify={notify} />;
+    if (section === "reviews") {
+      return <ReviewsSection notify={notify} catalog={catalog} update={update} onDelete={deleteEntity} />;
+    }
     if (!catalog) return null;
     switch (section) {
       case "overview":

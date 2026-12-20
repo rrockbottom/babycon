@@ -49,6 +49,7 @@ export type CatalogProduct = {
     title: string | null;
     body: string;
     createdAt: string;
+    hidden?: boolean;
   }[];
 };
 
