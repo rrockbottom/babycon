@@ -370,14 +370,14 @@ export function Home() {
             </div>
 
             <div className="relative">
-              <div className="grid grid-cols-5 gap-2 sm:gap-4">
+              <div className="-mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto scroll-smooth px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-5 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0">
                 {ages.map((age) => (
                   <Link
                     key={age.id}
                     to={age.href}
-                    className="group flex w-full min-w-0 flex-col items-center text-center sm:justify-self-center"
+                    className="group flex w-[calc((100%-1rem)/3)] max-w-[118px] shrink-0 snap-start flex-col items-center text-center sm:w-full sm:max-w-[120px] sm:justify-self-center"
                   >
-                    <span className="relative block aspect-square w-full max-w-[92px] rounded-full bg-blush p-[3px] transition duration-500 group-hover:-translate-y-1 group-hover:bg-rose">
+                    <span className="relative block size-[70px] rounded-full bg-blush p-[3px] transition duration-500 group-hover:-translate-y-1 group-hover:bg-rose min-[360px]:size-[80px] sm:size-[92px]">
                       <img
                         src={assetUrl(age.image)}
                         alt=""
@@ -391,6 +391,9 @@ export function Home() {
                   </Link>
                 ))}
               </div>
+              <p className="mt-2 text-center text-[11px] font-semibold uppercase tracking-[0.1em] text-[#514047]/75 sm:hidden">
+                Scroll to view all ages →
+              </p>
             </div>
           </div>
         </section>
