@@ -131,7 +131,10 @@ export function Success() {
         </div>
 
         <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
-          <Link to="/account" className="btn btn-primary">
+          <Link
+            to={order ? `/track-order?order=${encodeURIComponent(order.number)}` : "/track-order"}
+            className="btn btn-primary"
+          >
             Track your order
           </Link>
           <Link to="/shop" className="btn btn-outline">

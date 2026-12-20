@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { Image as ImageIcon, Plus, Trash2, Upload } from "lucide-react";
 import { assetUrl } from "../../lib/assets";
+import { downloadOrderReceipt } from "../../lib/receipt";
+import { buildOrderReceiptPdf } from "../../lib/receipt-pdf";
 import type { Order } from "../../types";
 
 export type UploadFn = (file: File) => Promise<string>;
@@ -118,85 +120,21 @@ export function writeOrders(orders: Order[]) {
   window.dispatchEvent(new Event("babycon:orders"));
 }
 
-function buildReceiptHtml(order: Order, autoPrint = false) {
-  const items = order.items ?? [];
-  const rows = items
-    .map(
-      (item) => `<tr>
-        <td>${escapeHtml(item.name)}${item.size ? ` <span class="muted">(${escapeHtml(item.size)})</span>` : ""}${item.color ? ` <span class="muted">${escapeHtml(item.color)}</span>` : ""}</td>
-        <td class="num">${item.quantity}</td>
-        <td class="num">${money.format(item.price)}</td>
-        <td class="num">${money.format(item.price * item.quantity)}</td>
-      </tr>`,
-    )
-    .join("");
-  return `<!doctype html>
-<html><head><meta charset="utf-8" /><title>Receipt ${escapeHtml(order.receiptNumber ?? order.number)}</title>
-<style>
-  * { box-sizing: border-box; }
-  body { font-family: -apple-system, "Segoe UI", Arial, sans-serif; color: #171e45; margin: 0; padding: 40px; }
-  .sheet { max-width: 640px; margin: 0 auto; border: 1px solid #cbe4da; border-radius: 20px; padding: 32px; }
-  h1 { font-size: 24px; margin: 0; letter-spacing: .04em; }
-  .brand { color: #ff91af; font-weight: 800; letter-spacing: .24em; font-size: 11px; text-transform: uppercase; }
-  .muted { color: #6b7280; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 24px 0; font-size: 13px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 10px 6px; border-bottom: 1px solid #e5e7eb; text-align: left; }
-  th { font-size: 10px; text-transform: uppercase; letter-spacing: .12em; color: #6b7280; }
-  .num { text-align: right; white-space: nowrap; }
-  .total { margin-top: 18px; border-top: 2px solid #171e45; padding-top: 14px; display: flex; justify-content: space-between; font-weight: 700; font-size: 16px; }
-  .foot { margin-top: 28px; font-size: 11px; color: #6b7280; text-align: center; }
-  @media print { body { padding: 0; } .sheet { border: 0; } }
-</style></head>
-<body><div class="sheet">
-  <div class="brand">Babycon</div>
-  <h1>Payment receipt</h1>
-  <p class="muted" style="margin:6px 0 0">Receipt ${escapeHtml(order.receiptNumber ?? "-")} &bull; Order ${escapeHtml(order.number)}</p>
-  <div class="grid">
-    <div><strong>Billed to</strong><br />${escapeHtml(order.customerName ?? "Customer")}<br />${escapeHtml(order.email)}<br />${escapeHtml(order.phone ?? "")}<br /><span class="muted">${escapeHtml(order.address ?? "")}</span></div>
-    <div><strong>Details</strong><br />${escapeHtml(formatDate(order.createdAt))}<br />Payment: ${escapeHtml(order.paymentMethod)}<br />Status: ${escapeHtml(order.paymentStatus ?? "PENDING")}<br />Delivery: ${escapeHtml(order.status ?? "PENDING")}</div>
-  </div>
-  <table><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th></tr></thead>
-  <tbody>${rows || `<tr><td colspan="4" class="muted">No line items stored for this order.</td></tr>`}</tbody></table>
-  <div class="total"><span>${order.paymentStatus === "PAID" ? "Total paid" : "Total"}</span><span>${money.format(Number(order.total) || 0)}</span></div>
-  <div style="margin-top:8px;font-size:11px;color:#6b7280;display:flex;justify-content:space-between;gap:12px">
-    <span>Subtotal ${money.format(Number(order.subtotal) || 0)}</span>
-    <span>Shipping ${Number(order.shipping) === 0 ? "Free" : money.format(Number(order.shipping) || 0)}</span>
-    ${Number(order.discount) > 0 ? `<span>Discount −${money.format(Number(order.discount))}</span>` : ""}
-  </div>
-  <p class="foot">Thank you for shopping with Babycon &bull; babycon.clothing@gmail.com</p>
-</div>${autoPrint ? "<script>window.print()</script>" : ""}</body></html>`;
-}
-
 export function printReceipt(order: Order) {
-  const html = buildReceiptHtml(order, true);
-  const receipt = window.open("", "_blank", "width=760,height=900");
-  if (!receipt) return;
-  receipt.document.open();
-  receipt.document.write(html);
-  receipt.document.close();
+  const win = window.open("", "_blank");
+  if (!win) {
+    downloadOrderReceipt(order);
+    return;
+  }
+  const bytes = buildOrderReceiptPdf(order);
+  const blob = new Blob([Uint8Array.from(bytes).buffer], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  win.location.href = url;
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export function downloadReceipt(order: Order) {
-  const html = buildReceiptHtml(order, false);
-  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `receipt-${(order.receiptNumber ?? order.number).replace(/[^a-z0-9-_]+/gi, "-")}.html`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
-
-function escapeHtml(value: string | number | null | undefined) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
+  downloadOrderReceipt(order);
 }
 
 export function Panel({

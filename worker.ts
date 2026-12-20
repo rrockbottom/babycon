@@ -1849,7 +1849,9 @@ async function sendShippingUpdateEmail(
     : "Your Babycon order is on its way";
   const safeName = escapeHtml(firstName);
   const safeNumber = escapeHtml(number);
-  const trackUrl = `${SITE_URL}/track-order`;
+  const trackUrl = number
+    ? `${SITE_URL}/track-order?order=${encodeURIComponent(number)}`
+    : `${SITE_URL}/track-order`;
 
   const html = `<!doctype html>
 <html><body style="margin:0;padding:24px;background:#fff1f5;font-family:'Quicksand',Arial,sans-serif;color:#514047;">
@@ -1863,9 +1865,9 @@ async function sendShippingUpdateEmail(
     </table>` : ""}
     ${itemRowsHtml ? `<p style="margin:22px 0 6px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8a7488;">In this parcel</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${itemRowsHtml}</table>` : ""}
     <p style="margin:24px 0;text-align:center;">
-      <a href="${SITE_URL}/track-order" style="display:inline-block;background:#b85c7a;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:999px;font-size:14px;font-weight:700;">Track your order</a>
+      <a href="${escapeHtml(trackUrl)}" style="display:inline-block;background:#b85c7a;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:999px;font-size:14px;font-weight:700;">Track your order</a>
     </p>
-    <p style="margin:0;font-size:12px;line-height:1.7;color:#9a8a95;">Use order number ${safeNumber || "from your receipt"} on our tracking page. Questions? Reply to this email or WhatsApp us at +91 95979 58497.<br/>Babycon · Erode, Tamil Nadu</p>
+    <p style="margin:0;font-size:12px;line-height:1.7;color:#9a8a95;">Use order number ${safeNumber || "from your receipt"} on our tracking page — the link opens your order status directly. Questions? Reply to this email or WhatsApp us at +91 95979 58497.<br/>Babycon · Erode, Tamil Nadu</p>
   </div>
 </body></html>`;
 
@@ -1904,6 +1906,9 @@ async function sendPaymentReceiptEmail(
     (typeof order.receiptNumber === "string" && order.receiptNumber.trim()) ||
     (number ? `RCPT-${number}` : "");
   const total = Number(order.total) || 0;
+  const subtotal = Number(order.subtotal) || 0;
+  const shipping = Number(order.shipping) || 0;
+  const discount = Number(order.discount) || 0;
   const rawItems = Array.isArray(order.items)
     ? (order.items as Record<string, unknown>[])
     : [];
@@ -1957,41 +1962,62 @@ async function sendPaymentReceiptEmail(
   const safeNumber = escapeHtml(number || receiptNumber || "-");
   const safeReceipt = escapeHtml(receiptNumber || "-");
   const safeTotal = escapeHtml(formatInr(total));
+  const trackUrl = number
+    ? `${SITE_URL}/track-order?order=${encodeURIComponent(number)}`
+    : `${SITE_URL}/track-order`;
+  const totalRowsHtml = [
+    `<tr><td style="padding:4px 0;font-size:12px;color:#8a7488;">Subtotal</td><td style="padding:4px 0;text-align:right;font-size:12px;font-weight:700;color:#2f2347;">${escapeHtml(formatInr(subtotal))}</td></tr>`,
+    `<tr><td style="padding:4px 0;font-size:12px;color:#8a7488;">Shipping</td><td style="padding:4px 0;text-align:right;font-size:12px;font-weight:700;color:#2f2347;">${shipping === 0 ? "Free" : escapeHtml(formatInr(shipping))}</td></tr>`,
+    discount > 0
+      ? `<tr><td style="padding:4px 0;font-size:12px;color:#157a5a;">Discount</td><td style="padding:4px 0;text-align:right;font-size:12px;font-weight:700;color:#157a5a;">- ${escapeHtml(formatInr(discount))}</td></tr>`
+      : "",
+  ].join("");
 
   const html = `<!doctype html>
 <html><body style="margin:0;padding:24px;background:#fff1f5;font-family:'Quicksand',Arial,sans-serif;color:#514047;">
-  <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #f6dfe7;border-radius:24px;padding:32px;">
-    <p style="margin:0;font-size:11px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:#b85c7a;">Babycon</p>
-    <h1 style="margin:12px 0 10px;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.25;color:#3c3340;">Payment successful</h1>
-    <p style="margin:0;font-size:14px;line-height:1.7;color:#6f6279;">${firstName ? `Hi ${safeName},` : "Hi there,"} your payment of <strong style="color:#3c3340;">${safeTotal}</strong> was successful. Thank you for shopping with Babycon — your order is confirmed and we're getting it ready.</p>
+  <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #f6dfe7;border-radius:24px;overflow:hidden;">
+    <div style="background:#4a2240;padding:28px 32px 24px;">
+      <p style="margin:0;font-size:11px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:#f4c7d7;">Babycon</p>
+      <h1 style="margin:10px 0 6px;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.25;color:#ffffff;">Payment successful</h1>
+      <p style="margin:0;font-size:13px;line-height:1.6;color:#f4c7d7;">Order ${safeNumber} &nbsp;·&nbsp; Receipt ${safeReceipt}</p>
+    </div>
+    <div style="padding:28px 32px 32px;">
+      <p style="margin:0;font-size:14px;line-height:1.7;color:#6f6279;">${firstName ? `Hi ${safeName},` : "Hi there,"} your payment of <strong style="color:#3c3340;">${safeTotal}</strong> was successful. Thank you for shopping with Babycon — your order is confirmed and we're getting it ready.</p>
 
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 0;background:#fcf8fa;border:1px solid #f0e3ea;border-radius:18px;padding:6px 16px;">
-      <tr>
-        <td style="padding:8px 0;font-size:12px;color:#8a7488;">Order number</td>
-        <td style="padding:8px 0;text-align:right;font-size:13px;font-weight:700;color:#2f2347;">${safeNumber}</td>
-      </tr>
-      <tr>
-        <td style="padding:8px 0;font-size:12px;color:#8a7488;">Receipt number</td>
-        <td style="padding:8px 0;text-align:right;font-size:13px;font-weight:700;color:#2f2347;">${safeReceipt}</td>
-      </tr>
-      <tr>
-        <td style="padding:8px 0;font-size:12px;color:#8a7488;">Payment status</td>
-        <td style="padding:8px 0;text-align:right;font-size:13px;font-weight:700;color:#157a5a;">PAID</td>
-      </tr>
-      <tr>
-        <td style="padding:8px 0;font-size:12px;color:#8a7488;">Total paid</td>
-        <td style="padding:8px 0;text-align:right;font-size:15px;font-weight:700;color:#4a2240;">${safeTotal}</td>
-      </tr>
-    </table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;background:#fdf1f6;border:1px solid #f0e3ea;border-radius:18px;padding:6px 16px;">
+        <tr>
+          <td style="padding:8px 0;font-size:12px;color:#8a7488;">Order number</td>
+          <td style="padding:8px 0;text-align:right;font-size:13px;font-weight:700;color:#2f2347;">${safeNumber}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 0;font-size:12px;color:#8a7488;">Receipt number</td>
+          <td style="padding:8px 0;text-align:right;font-size:13px;font-weight:700;color:#2f2347;">${safeReceipt}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 0;font-size:12px;color:#8a7488;">Payment status</td>
+          <td style="padding:8px 0;text-align:right;"><span style="display:inline-block;background:#e7f6ef;color:#157a5a;font-size:11px;font-weight:700;padding:4px 12px;border-radius:999px;letter-spacing:.06em;">PAID</span></td>
+        </tr>
+      </table>
 
-    <p style="margin:22px 0 6px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8a7488;">Order summary</p>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${itemRowsHtml}</table>
+      <p style="margin:22px 0 6px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8a7488;">Order summary</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${itemRowsHtml}</table>
 
-    <p style="margin:22px 0 0;font-size:13px;line-height:1.7;color:#6f6279;">Your PDF payment receipt is attached to this email (<strong style="color:#3c3340;">${escapeHtml(attachmentName)}</strong>). You can also download it from your order confirmation page.</p>
-    <p style="margin:22px 0;text-align:center;">
-      <a href="${SITE_URL}/account" style="display:inline-block;background:#b85c7a;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:999px;font-size:14px;font-weight:700;">Track your order</a>
-    </p>
-    <p style="margin:0;font-size:12px;line-height:1.7;color:#9a8a95;">Questions about your order? Reply to this email or WhatsApp us at +91 95979 58497.<br/>Thank you for shopping small.<br/>Babycon · Erode, Tamil Nadu</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0 0;">
+        ${totalRowsHtml}
+      </table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:10px 0 0;background:#4a2240;border-radius:14px;">
+        <tr>
+          <td style="padding:13px 16px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#f4c7d7;">Total paid</td>
+          <td style="padding:13px 16px;text-align:right;font-size:17px;font-weight:700;color:#ffffff;">${safeTotal}</td>
+        </tr>
+      </table>
+
+      <p style="margin:22px 0 0;font-size:13px;line-height:1.7;color:#6f6279;">Your PDF payment receipt is attached to this email (<strong style="color:#3c3340;">${escapeHtml(attachmentName)}</strong>). You can also download it from your order confirmation page.</p>
+      <p style="margin:22px 0;text-align:center;">
+        <a href="${escapeHtml(trackUrl)}" style="display:inline-block;background:#b85c7a;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:999px;font-size:14px;font-weight:700;">Track your order</a>
+      </p>
+      <p style="margin:0;font-size:12px;line-height:1.7;color:#9a8a95;">Questions about your order? Reply to this email or WhatsApp us at +91 95979 58497.<br/>Thank you for shopping small.<br/>Babycon · Erode, Tamil Nadu</p>
+    </div>
   </div>
 </body></html>`;
 
@@ -2009,7 +2035,7 @@ async function sendPaymentReceiptEmail(
     ...itemLines,
     "",
     `Your PDF payment receipt (${attachmentName}) is attached to this email. You can also download it from your order confirmation page.`,
-    `Track your order: ${SITE_URL}/account`,
+    `Track your order: ${trackUrl}`,
     "",
     "Thank you for shopping small,",
     "Babycon · Erode, Tamil Nadu",
@@ -2055,18 +2081,24 @@ async function sendReviewRequestEmail(
   const safeUrl = escapeHtml(reviewUrl);
   const safeName = escapeHtml(firstName);
   const safeNumber = escapeHtml(number);
+  const feedbackUrl = `${SITE_URL}/track-order?${number ? `order=${encodeURIComponent(number)}&` : ""}feedback=1`;
+  const safeFeedbackUrl = escapeHtml(feedbackUrl);
 
   const html = `<!doctype html>
 <html><body style="margin:0;padding:24px;background:#fff1f5;font-family:'Quicksand',Arial,sans-serif;color:#514047;">
-  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #f6dfe7;border-radius:24px;padding:32px;">
-    <p style="margin:0;font-size:11px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:#b85c7a;">Babycon</p>
-    <h1 style="margin:12px 0 10px;font-family:Georgia,'Times New Roman',serif;font-size:26px;line-height:1.25;color:#3c3340;">${firstName ? `Hi ${safeName}, how was your order?` : "How was your order?"}</h1>
-    <p style="margin:0;font-size:14px;line-height:1.7;color:#6f6279;">${safeNumber ? `Your order <strong style="color:#514047;">${safeNumber}</strong> has been delivered.` : "Your order has been delivered."} We hope your little one loves it! Would you take 30 seconds to share your experience on Google? It helps other parents find Babycon.</p>
-    <p style="margin:24px 0;text-align:center;">
-      <a href="${safeUrl}" style="display:inline-block;background:#b85c7a;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:999px;font-size:14px;font-weight:700;">Leave a Google review</a>
-    </p>
-    <p style="margin:0;font-size:12px;line-height:1.6;color:#9a8a95;word-break:break-all;">If the button doesn't open, copy this link:<br/><a href="${safeUrl}" style="color:#b85c7a;">${safeUrl}</a></p>
-    <p style="margin:24px 0 0;font-size:12px;line-height:1.6;color:#9a8a95;">Thank you for shopping small.<br/>Babycon · Erode, Tamil Nadu</p>
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #f6dfe7;border-radius:24px;overflow:hidden;">
+    <div style="background:#4a2240;padding:26px 32px 22px;">
+      <p style="margin:0;font-size:11px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:#f4c7d7;">Babycon</p>
+      <h1 style="margin:10px 0 0;font-family:Georgia,'Times New Roman',serif;font-size:26px;line-height:1.25;color:#ffffff;">${firstName ? `Hi ${safeName}, how was your order?` : "How was your order?"}</h1>
+    </div>
+    <div style="padding:26px 32px 32px;">
+      <p style="margin:0;font-size:14px;line-height:1.7;color:#6f6279;">${safeNumber ? `Your order <strong style="color:#514047;">${safeNumber}</strong> has been delivered.` : "Your order has been delivered."} We hope your little one loves it! Share a quick review — it appears on our website, and you can post the same note on Google in one tap.</p>
+      <p style="margin:24px 0 12px;text-align:center;">
+        <a href="${safeFeedbackUrl}" style="display:inline-block;background:#b85c7a;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:999px;font-size:14px;font-weight:700;">Write a review</a>
+      </p>
+      <p style="margin:0;text-align:center;font-size:12px;line-height:1.6;color:#9a8a95;">Prefer Google? <a href="${safeUrl}" style="color:#b85c7a;font-weight:700;">Leave a Google review</a></p>
+      <p style="margin:24px 0 0;font-size:12px;line-height:1.6;color:#9a8a95;">Thank you for shopping small.<br/>Babycon · Erode, Tamil Nadu</p>
+    </div>
   </div>
 </body></html>`;
 
@@ -2077,8 +2109,10 @@ async function sendReviewRequestEmail(
       ? `Your Babycon order ${number} has been delivered. We hope your little one loves it!`
       : "Your Babycon order has been delivered. We hope your little one loves it!",
     "",
-    "Would you take 30 seconds to share your experience on Google? It helps other parents find us:",
-    reviewUrl,
+    "Share a quick review — it appears on our website, and you can post it on Google in one tap:",
+    feedbackUrl,
+    "",
+    `Or leave a Google review directly: ${reviewUrl}`,
     "",
     "Thank you for shopping small,",
     "Babycon · Erode, Tamil Nadu",

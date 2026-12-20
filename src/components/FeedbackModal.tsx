@@ -14,6 +14,7 @@ type FeedbackModalProps = {
   defaultName?: string;
   defaultEmail?: string;
   orderNumber?: string;
+  reviewUrl?: string;
 };
 
 export function FeedbackModal({
@@ -23,6 +24,7 @@ export function FeedbackModal({
   defaultName = "",
   defaultEmail = "",
   orderNumber = "",
+  reviewUrl = GOOGLE_REVIEW_URL,
 }: FeedbackModalProps) {
   const [name, setName] = useState(defaultName);
   const [email, setEmail] = useState(defaultEmail);
@@ -76,9 +78,10 @@ export function FeedbackModal({
 
     // Open the Google review page while we still have the user's click gesture;
     // Google does not let websites post reviews on a customer's behalf.
-    let opened = false;
+    const target = reviewUrl.trim() || GOOGLE_REVIEW_URL;
+    let popup: Window | null = null;
     try {
-      const popup = window.open(GOOGLE_REVIEW_URL, "_blank");
+      popup = window.open(target, "_blank");
       if (popup) {
         try {
           popup.opener = null;
@@ -86,11 +89,10 @@ export function FeedbackModal({
           /* opener may be inaccessible on cross-origin windows */
         }
       }
-      opened = popup !== null;
     } catch {
-      opened = false;
+      popup = null;
     }
-    setGoogleOpened(opened);
+    setGoogleOpened(popup !== null);
 
     try {
       const entry = await submitFeedback({
@@ -105,6 +107,13 @@ export function FeedbackModal({
       setStatus("done");
       notifyFeedbackUpdated();
     } catch (cause) {
+      // The review was not saved, so don't leave a stray Google tab open.
+      try {
+        popup?.close();
+      } catch {
+        /* ignore */
+      }
+      setGoogleOpened(false);
       setStatus("idle");
       setError(cause instanceof Error ? cause.message : "Could not submit your feedback. Please try again.");
     }
@@ -150,7 +159,7 @@ export function FeedbackModal({
             </p>
             <div className="mt-4 grid gap-2">
               <a
-                href={GOOGLE_REVIEW_URL}
+                href={reviewUrl.trim() || GOOGLE_REVIEW_URL}
                 target="_blank"
                 rel="noreferrer"
                 className="btn btn-primary w-full"
