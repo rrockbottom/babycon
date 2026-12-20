@@ -100,13 +100,13 @@ export function Contact() {
       label: "Facebook",
       href: contact.facebook,
       icon: Share2,
-      tone: "bg-[#1877F2] text-white hover:bg-[#0f5fc7]",
+      tone: "bg-[#0f5fc7] text-white hover:bg-[#0a4ea3]",
     },
     {
       label: "YouTube",
       href: contact.youtube,
       icon: Video,
-      tone: "bg-[#FF0000] text-white hover:bg-[#d90000]",
+      tone: "bg-[#cc0000] text-white hover:bg-[#a80000]",
     },
   ].filter((item) => item.href.trim().length > 0);
 

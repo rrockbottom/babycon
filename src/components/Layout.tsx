@@ -35,6 +35,35 @@ export function Layout() {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [pathname]);
 
+  // Keep the canonical URL and title in sync with the current route so
+  // subpages do not inherit the homepage canonical from index.html.
+  useEffect(() => {
+    const titles: Record<string, string> = {
+      "/": "Babycon — Gentle beginnings, thoughtfully made",
+      "/shop": "Shop baby clothing & essentials | Babycon",
+      "/contact": "Contact us | Babycon",
+      "/track-order": "Track your order | Babycon",
+      "/cart": "Your cart | Babycon",
+      "/login": "Sign in | Babycon",
+      "/wishlist": "Your wishlist | Babycon",
+      "/account": "Your account | Babycon",
+    };
+    document.title =
+      titles[pathname] ??
+      (pathname.startsWith("/product/")
+        ? "Product | Babycon"
+        : pathname.startsWith("/collections/")
+          ? "Collection | Babycon"
+          : "Babycon — Gentle beginnings, thoughtfully made");
+    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement("link");
+      canonical.rel = "canonical";
+      document.head.appendChild(canonical);
+    }
+    canonical.href = `https://www.babycon.in${pathname === "/" ? "/" : pathname}`;
+  }, [pathname]);
+
   // Keep the live catalog (shipping, coupons, images, stock) fresh on every
   // storefront page so admin edits reach open tabs without a hard refresh.
   useEffect(() => {

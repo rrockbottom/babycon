@@ -42,6 +42,7 @@ export function Product() {
     api<ProductDetail>(`/api/products/${slug}`)
       .then((data) => {
         setProduct(data);
+        document.title = `${data.name} | Babycon`;
         const selection = firstAvailableSelection(data);
         setSize(selection.size);
         setColor(selection.color);
