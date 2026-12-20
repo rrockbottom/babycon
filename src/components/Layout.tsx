@@ -1,10 +1,13 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
 import { CartDrawer } from "./CartDrawer";
-import { FloatingActions } from "./FloatingActions";
+
+const FloatingActions = lazy(() =>
+  import("./FloatingActions").then((module) => ({ default: module.FloatingActions })),
+);
 import { Doodle } from "./Doodles";
 import { useShop } from "../store/shop";
 import { loadCatalog, refreshCatalog } from "../lib/catalog-store";
@@ -14,6 +17,14 @@ export function Layout() {
   const { pathname } = location;
   const navigate = useNavigate();
   const { notice } = useShop();
+  const [showFloating, setShowFloating] = useState(false);
+
+  // Floating feedback/chat actions are non-critical: load them after the
+  // first paint so they never compete with the hero content.
+  useEffect(() => {
+    const idle = window.setTimeout(() => setShowFloating(true), 2500);
+    return () => window.clearTimeout(idle);
+  }, []);
 
   function goBack() {
     if (location.key !== "default") navigate(-1);
@@ -69,7 +80,11 @@ export function Layout() {
       </main>
       <Footer />
       <CartDrawer />
-      <FloatingActions />
+      {showFloating ? (
+        <Suspense fallback={null}>
+          <FloatingActions />
+        </Suspense>
+      ) : null}
       {pathname !== "/" && (
         <button
           type="button"

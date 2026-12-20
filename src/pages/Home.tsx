@@ -21,7 +21,7 @@ import { FeedbackModal } from "../components/FeedbackModal";
 import { fetchFeedback, type FeedbackEntry } from "../lib/feedback";
 import { InstagramMedia } from "../components/InstagramMedia";
 import { Doodle } from "../components/Doodles";
-import { assetUrl } from "../lib/assets";
+import { assetUrl, responsiveSrcSet } from "../lib/assets";
 import { isInstagramUrl } from "../lib/instagram";
 import { loadCatalog, useCatalogVersion, defaultAgeGroups } from "../lib/catalog-store";
 import { defaultContact, resolveContact } from "../lib/contact";
@@ -30,35 +30,35 @@ const heroPromos = [
   {
     key: "hospital-kit",
     href: "/collections/new-born-essentials",
-    desktop: "/images/reference/hero-sale.jpg",
-    mobile: "/images/reference/hero-sale-mobile.jpg",
+    desktop: "/images/reference/hero-sale.webp",
+    mobile: "/images/reference/hero-sale-mobile.webp",
     alt: "Newborn hospital kit special offer",
   },
   {
     key: "cloth-diapers",
     href: "/shop?category=muslin-cloths",
-    desktop: "/images/reference/hero-diapers.jpg",
-    mobile: "/images/reference/hero-diapers-mobile.jpg",
+    desktop: "/images/reference/hero-diapers.webp",
+    mobile: "/images/reference/hero-diapers-mobile.webp",
     alt: "Reusable cloth diapers and muslin essentials",
   },
   {
     key: "baby-quilt",
     href: "/shop?category=blankets-swaddles",
-    desktop: "/images/reference/hero-quilt.jpg",
-    mobile: "/images/reference/hero-quilt-mobile.jpg",
+    desktop: "/images/reference/hero-quilt.webp",
+    mobile: "/images/reference/hero-quilt-mobile.webp",
     alt: "Cosy baby quilts and nursery bedding",
   },
 ];
 
 const exploreCategories = [
-  { name: "Newborn Clothing", href: "/shop", image: "/images/reference/cat-baby-clothing.jpg" },
-  { name: "Nappies", href: "/shop?category=muslin-cloths", image: "/images/reference/cat-diaper-nappy.jpg" },
-  { name: "Baby Comfort", href: "/shop?category=everyday-essentials", image: "/images/reference/cat-baby-essentials.jpg" },
-  { name: "Baby care", href: "/shop?category=bath-care", image: "/images/reference/cat-baby-care.jpg" },
-  { name: "Newborn kit", href: "/collections/new-born-essentials", image: "/images/reference/cat-hospital-kit.jpg" },
-  { name: "Beddings", href: "/shop?category=blankets-swaddles", image: "/images/reference/cat-baby-bedding.jpg" },
-  { name: "baby Frocks", href: "/shop?category=dresses", image: "/images/reference/cat-frocks.jpg" },
-  { name: "Jabla & Shorts", href: "/shop?category=sets-combos", image: "/images/reference/cat-jabla-shorts.jpg" },
+  { name: "Newborn Clothing", href: "/shop", image: "/images/reference/cat-baby-clothing.webp" },
+  { name: "Nappies", href: "/shop?category=muslin-cloths", image: "/images/reference/cat-diaper-nappy.webp" },
+  { name: "Baby Comfort", href: "/shop?category=everyday-essentials", image: "/images/reference/cat-baby-essentials.webp" },
+  { name: "Baby care", href: "/shop?category=bath-care", image: "/images/reference/cat-baby-care.webp" },
+  { name: "Newborn kit", href: "/collections/new-born-essentials", image: "/images/reference/cat-hospital-kit.webp" },
+  { name: "Beddings", href: "/shop?category=blankets-swaddles", image: "/images/reference/cat-baby-bedding.webp" },
+  { name: "baby Frocks", href: "/shop?category=dresses", image: "/images/reference/cat-frocks.webp" },
+  { name: "Jabla & Shorts", href: "/shop?category=sets-combos", image: "/images/reference/cat-jabla-shorts.webp" },
 ];
 
 const highlights = [
@@ -74,7 +74,7 @@ const fallbackSlides: Banner[] = [
     eyebrow: "Newborn hospital kits",
     headline: "Softness for the very first days.",
     body: "Hospital-ready kits, gentle muslin and everyday essentials, thoughtfully packed for your little one.",
-    image: "/images/banners/hero-1.jpg",
+    image: "/images/banners/hero-1.webp",
     ctaLabel: "Shop the collection",
     ctaHref: "/shop",
   },
@@ -83,7 +83,7 @@ const fallbackSlides: Banner[] = [
     eyebrow: "Gentle everyday layers",
     headline: "Made for tiny, tender skin.",
     body: "Breathable muslin and soft cotton that keep up with every cuddle, nap and first adventure.",
-    image: "/images/banners/hero-2.jpg",
+    image: "/images/banners/hero-2.webp",
     ctaLabel: "Explore newborn essentials",
     ctaHref: "/collections/new-born-essentials",
   },
@@ -92,7 +92,7 @@ const fallbackSlides: Banner[] = [
     eyebrow: "Little milestones",
     headline: "Everything they need to come home.",
     body: "Beautifully bundled newborn kits, ready to go home with your growing family.",
-    image: "/images/banners/hero-3.jpg",
+    image: "/images/banners/hero-3.webp",
     ctaLabel: "Shop hospital kits",
     ctaHref: "/collections/new-born-essentials",
   },
@@ -173,7 +173,7 @@ function InstagramEmbed({ item }: { item: InstagramFeedItem }) {
   const src = embedUrl(item.url);
   const instagram = isInstagramUrl(item.url);
   const videoId = youtubeId(item.url);
-  const playLabel = item.caption ? `Play video: ${item.caption}` : "Play video";
+  const playLabel = item.caption ? `Watch video ${item.caption}` : "Watch video";
   return (
     <figure className="shrink-0 w-[220px] sm:w-[260px] overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
       <div className="aspect-[9/16] w-full bg-blush">
@@ -308,7 +308,7 @@ export function Home() {
     ? data.categories.slice(0, 8).map((category) => ({
         name: category.name,
         href: `/shop?category=${category.slug}`,
-        image: category.image || "/images/reference/cat-baby-clothing.jpg",
+        image: category.image || "/images/reference/cat-baby-clothing.webp",
       }))
     : exploreCategories;
 
@@ -501,6 +501,8 @@ export function Home() {
               <span className="relative block aspect-square overflow-hidden rounded-[28px] border border-line bg-blush shadow-[0_18px_40px_-32px_rgba(81,64,71,0.45)] transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_24px_50px_-30px_rgba(81,64,71,0.38)]">
                 <img
                   src={assetUrl(category.image)}
+                  srcSet={responsiveSrcSet(category.image, 800)}
+                  sizes="(max-width: 639px) 45vw, 300px"
                   alt=""
                   loading="lazy"
                   decoding="async"
@@ -531,6 +533,8 @@ export function Home() {
                   {product.images[0] ? (
                     <img
                       src={assetUrl(product.images[0].url)}
+                      srcSet={responsiveSrcSet(product.images[0].url)}
+                      sizes="(max-width: 639px) 45vw, 200px"
                       alt=""
                       loading="lazy"
                       decoding="async"

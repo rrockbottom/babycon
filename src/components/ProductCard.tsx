@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { Heart, ShoppingBag, Zap } from "lucide-react";
 import { discount, money } from "../lib/api";
-import { assetUrl } from "../lib/assets";
+import { assetUrl, responsiveSrcSet } from "../lib/assets";
 import { useShop } from "../store/shop";
 import type { ProductCard as ProductCardType } from "../types";
 
@@ -24,6 +24,8 @@ export function ProductCard({ product }: { product: ProductCardType }) {
           {product.images[0] ? (
             <img
               src={assetUrl(product.images[0].url)}
+              srcSet={responsiveSrcSet(product.images[0].url)}
+              sizes="(max-width: 639px) 45vw, 300px"
               alt=""
               loading="lazy"
               decoding="async"
@@ -33,8 +35,11 @@ export function ProductCard({ product }: { product: ProductCardType }) {
           {product.images[1] ? (
             <img
               src={assetUrl(product.images[1].url)}
+              srcSet={responsiveSrcSet(product.images[1].url)}
+              sizes="(max-width: 639px) 45vw, 300px"
               alt=""
               loading="lazy"
+              decoding="async"
               className="absolute inset-0 size-full object-cover opacity-0 transition-all duration-700 group-hover:scale-105 group-hover:opacity-100"
             />
           ) : null}

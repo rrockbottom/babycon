@@ -13,7 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { api, discount, money } from "../lib/api";
-import { assetUrl } from "../lib/assets";
+import { assetUrl, responsiveSrcSet } from "../lib/assets";
 import { useShop } from "../store/shop";
 import type { ProductDetail } from "../types";
 import { ProductCard } from "../components/ProductCard";
@@ -118,7 +118,14 @@ export function Product() {
         <div className="min-w-0 lg:sticky lg:top-28 lg:self-start">
           <div className="relative aspect-square overflow-hidden rounded-[20px] bg-sand">
             {image ? (
-              <img src={assetUrl(image.url)} alt={image.altText || product.name} className="size-full object-cover" />
+              <img
+                src={assetUrl(image.url)}
+                srcSet={responsiveSrcSet(image.url)}
+                sizes="(max-width: 1023px) 100vw, 600px"
+                alt={image.altText || product.name}
+                fetchPriority="high"
+                className="size-full object-cover"
+              />
             ) : null}
             {off ? (
               <span className="absolute left-3 top-3 z-[2] rounded-md bg-berry px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-white shadow-sm">
@@ -153,7 +160,15 @@ export function Product() {
                     index === active ? "border-berry shadow-sm" : "border-transparent opacity-70 hover:opacity-100"
                   }`}
                 >
-                  <img src={assetUrl(item.url)} alt={product.colors[index] ? `${product.name} ${product.colors[index]}` : product.name} className="size-full object-cover" />
+                  <img
+                    src={assetUrl(item.url)}
+                    srcSet={responsiveSrcSet(item.url)}
+                    sizes="64px"
+                    alt={product.colors[index] ? `${product.name} ${product.colors[index]}` : product.name}
+                    loading="lazy"
+                    decoding="async"
+                    className="size-full object-cover"
+                  />
                 </button>
               ))}
             </div>
