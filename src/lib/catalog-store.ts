@@ -408,7 +408,9 @@ async function fetchRemoteCatalog(fresh = false): Promise<CatalogData | null> {
         response = await fetch(`/api/catalog${fresh ? "?fresh=1" : ""}`, {
           signal: controller.signal,
           headers: { accept: "application/json" },
-          cache: "no-cache",
+          // Never read a stale browser-cached catalog; admin edits must show on
+          // the storefront immediately. Edge caching is handled by the Worker.
+          cache: "no-store",
         });
       } finally {
         clearTimeout(timer);

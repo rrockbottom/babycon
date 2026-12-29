@@ -34,6 +34,7 @@
       // Start the catalog fetch immediately, in parallel with the JS bundle,
       // so hero/product data is ready by the first React paint (faster LCP).
       window.__babyconCatalogPromise = fetch("/api/catalog", {
+        cache: "no-store",
         headers: { accept: "application/json" },
       })
         .then(function (r) {
