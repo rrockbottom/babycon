@@ -34,7 +34,6 @@ export function FeedbackModal({
   const [status, setStatus] = useState<"idle" | "sending" | "done">("idle");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<FeedbackEntry | null>(null);
-  const [googleOpened, setGoogleOpened] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -46,7 +45,6 @@ export function FeedbackModal({
     setStatus("idle");
     setError("");
     setSaved(null);
-    setGoogleOpened(false);
   }, [open, defaultName, defaultEmail]);
 
   useEffect(() => {
@@ -76,24 +74,6 @@ export function FeedbackModal({
     setError("");
     setStatus("sending");
 
-    // Open the Google review page while we still have the user's click gesture;
-    // Google does not let websites post reviews on a customer's behalf.
-    const target = reviewUrl.trim() || GOOGLE_REVIEW_URL;
-    let popup: Window | null = null;
-    try {
-      popup = window.open(target, "_blank");
-      if (popup) {
-        try {
-          popup.opener = null;
-        } catch {
-          /* opener may be inaccessible on cross-origin windows */
-        }
-      }
-    } catch {
-      popup = null;
-    }
-    setGoogleOpened(popup !== null);
-
     try {
       const entry = await submitFeedback({
         name: name.trim(),
@@ -107,13 +87,6 @@ export function FeedbackModal({
       setStatus("done");
       notifyFeedbackUpdated();
     } catch (cause) {
-      // The review was not saved, so don't leave a stray Google tab open.
-      try {
-        popup?.close();
-      } catch {
-        /* ignore */
-      }
-      setGoogleOpened(false);
       setStatus("idle");
       setError(cause instanceof Error ? cause.message : "Could not submit your feedback. Please try again.");
     }
@@ -154,9 +127,8 @@ export function FeedbackModal({
               <p className="mt-2 text-[12.5px] leading-relaxed text-navy/75">“{saved.message}”</p>
             </div>
             <p className="mt-4 text-[12px] leading-relaxed text-mauve">
-              {googleOpened
-                ? "A Google review page opened in a new tab — sign in and paste your note to share it there too."
-                : "Google doesn't allow websites to post reviews automatically. Tap below to share the same note on our Google page."}
+              Want to share your experience on Google too? You can post it there if you like — it is
+              completely optional.
             </p>
             <div className="mt-4 grid gap-2">
               <a
@@ -194,8 +166,8 @@ export function FeedbackModal({
             </div>
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-mauve">
               {isOrder
-                ? "Your payment was successful. Tell us about the fabrics, fit and delivery — your note is reviewed by our team for the website, and you can share it on Google too."
-                : "Loved something, or have an idea for us? Your note is reviewed by our team for the website, and you can share it on Google too."}
+                ? "Your payment was successful. Tell us about the fabrics, fit and delivery — your note is reviewed by our team for the website."
+                : "Loved something, or have an idea for us? Your note is reviewed by our team for the website."}
             </p>
 
             <form className="mt-4 grid gap-3" onSubmit={handleSubmit}>
@@ -272,7 +244,7 @@ export function FeedbackModal({
                 {status === "sending" ? "Saving your feedback…" : "Submit feedback"}
               </button>
               <p className="text-center text-[10px] leading-relaxed text-mauve">
-                Submitting sends your review for approval on babycon.in and opens our Google review page so you can add it there as well.
+                Submitting sends your review for approval on babycon.in.
               </p>
             </form>
           </>
