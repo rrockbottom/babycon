@@ -473,11 +473,23 @@ html {
 
 @keyframes insta-scroll {
   0% { transform: translateX(0); }
-  100% { transform: translateX(-50%); }
+  100% { transform: translateX(calc(-1 * var(--insta-distance, 0px))); }
 }
-.insta-marquee {
-  animation: insta-scroll 28s linear infinite;
+.insta-marquee-auto {
+  animation: insta-scroll var(--insta-duration, 16s) ease-in-out infinite alternate;
 }
-.insta-marquee:hover {
+.insta-marquee-auto:hover,
+.insta-marquee-auto:focus-within {
   animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .insta-marquee-auto {
+    animation: none;
+  }
+}
+.review-scroller {
+  scrollbar-width: none;
+}
+.review-scroller::-webkit-scrollbar {
+  display: none;
 }

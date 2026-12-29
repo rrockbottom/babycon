@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -185,6 +185,53 @@ function InstagramEmbed({ item }: { item: InstagramFeedItem }) {
   );
 }
 
+function InstagramCarousel({ items }: { items: InstagramFeedItem[] }) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [distance, setDistance] = useState(0);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const track = trackRef.current;
+    if (!viewport || !track) return;
+
+    const measure = () => {
+      setDistance(Math.max(0, Math.ceil(track.scrollWidth - viewport.clientWidth)));
+    };
+    measure();
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    observer.observe(track);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [items]);
+
+  const style = {
+    "--insta-distance": `${distance}px`,
+    "--insta-duration": `${Math.max(12, Math.round(distance / 18))}s`,
+  } as CSSProperties;
+
+  return (
+    <div ref={viewportRef} className="mt-6 overflow-hidden">
+      <div
+        ref={trackRef}
+        style={style}
+        className={`flex w-max gap-4 pb-2 ${distance > 0 ? "insta-marquee-auto mx-0" : "mx-auto"}`}
+      >
+        {items.map((item) => (
+          <div key={item.id} className="w-[74vw] max-w-[260px] shrink-0 sm:w-[260px] sm:max-w-none">
+            <InstagramEmbed item={item} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function Home() {
   const [data, setData] = useState<HomeData | null>(null);
   const [ageGroups, setAgeGroups] = useState(defaultAgeGroups);
@@ -267,7 +314,9 @@ export function Home() {
       }))
     : exploreCategories;
 
-  const instagramFeed = data?.instagramFeed ?? [];
+  const instagramFeed = Array.from(
+    new Map((data?.instagramFeed ?? []).map((item) => [item.url.trim(), item])).values(),
+  );
 
   useEffect(() => {
     if (slides.length < 2) return;
@@ -551,9 +600,9 @@ export function Home() {
               Share your feedback
             </button>
           </div>
-          <div className="grid w-full gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {parentReviews.slice(0, 6).map((review) => (
-              <figure key={review.id} className="w-full rounded-xl bg-white p-4 shadow-sm">
+          <div className="review-scroller -mx-1 flex w-full min-w-0 snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-1 pb-2">
+            {parentReviews.map((review) => (
+              <figure key={review.id} className="w-[250px] shrink-0 snap-start rounded-xl bg-white p-4 shadow-sm sm:w-[280px]">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[12px] font-semibold text-navy">{review.authorName}</p>
                   <Quote className="size-4 text-rose" />
@@ -575,11 +624,7 @@ export function Home() {
           <h2 className="mt-3 text-[26px] text-plum sm:text-[34px]">Insta @babycon</h2>
           <p className="mt-1 text-sm text-mauve">Follow our little world of soft things</p>
           {instagramFeed.length ? (
-            <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              {instagramFeed.map((item) => (
-                <InstagramEmbed key={item.id} item={item} />
-              ))}
-            </div>
+            <InstagramCarousel items={instagramFeed} />
           ) : (
             <div className="mt-6 grid grid-cols-3 gap-2.5 sm:grid-cols-6">
               {instagramImages.map((image, index) => (
