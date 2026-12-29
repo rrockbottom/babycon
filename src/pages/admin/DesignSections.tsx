@@ -16,7 +16,7 @@ import {
 import type { Banner, Category, Collection, ContactInfo, InstagramFeedItem } from "../../types";
 import type { AgeGroup, CatalogData, TrashKind } from "../../lib/catalog-store";
 import { InstagramMedia } from "../../components/InstagramMedia";
-import { isInstagramUrl } from "../../lib/instagram";
+import { instagramUrlKey, isInstagramUrl } from "../../lib/instagram";
 import { AdminField, CollectionLinkPicker, ImageUploader, Panel, clone, uid, toEmbedUrl } from "./shared";
 import type { DisplayFn, UploadFn } from "./shared";
 
@@ -430,6 +430,11 @@ export function InstagramSection({
     event.preventDefault();
     const link = url.trim();
     if (!link) return;
+    const key = instagramUrlKey(link);
+    if (feed.some((entry) => instagramUrlKey(entry.url) === key)) {
+      notify("That video or post is already in the Instagram feed");
+      return;
+    }
     const item: InstagramFeedItem = {
       id: uid("ig"),
       kind,
@@ -445,6 +450,11 @@ export function InstagramSection({
   }
 
   function saveItem(nextItem: InstagramFeedItem) {
+    const key = instagramUrlKey(nextItem.url);
+    if (feed.some((entry) => entry.id !== nextItem.id && instagramUrlKey(entry.url) === key)) {
+      notify("That video or post is already in the Instagram feed");
+      return;
+    }
     update((next) => {
       next.instagramFeed = (next.instagramFeed ?? []).map((item) => (item.id === nextItem.id ? nextItem : item));
     });

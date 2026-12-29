@@ -26,7 +26,7 @@ const InstagramMedia = lazy(() =>
 );
 import { Doodle } from "../components/Doodles";
 import { assetUrl, responsiveSrcSet } from "../lib/assets";
-import { isInstagramUrl } from "../lib/instagram";
+import { instagramUrlKey, isInstagramUrl } from "../lib/instagram";
 import { loadCatalog, useCatalogVersion, defaultAgeGroups } from "../lib/catalog-store";
 import { defaultContact, resolveContact } from "../lib/contact";
 
@@ -315,7 +315,7 @@ export function Home() {
     : exploreCategories;
 
   const instagramFeed = Array.from(
-    new Map((data?.instagramFeed ?? []).map((item) => [item.url.trim(), item])).values(),
+    new Map((data?.instagramFeed ?? []).map((item) => [instagramUrlKey(item.url), item])).values(),
   );
 
   useEffect(() => {

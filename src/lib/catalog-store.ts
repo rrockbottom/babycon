@@ -12,6 +12,7 @@ import type {
 } from "../types";
 import { adminAuthHeaders } from "./admin-session";
 import { DEFAULT_SHIPPING, normalizeShipping } from "./commerce";
+import { instagramUrlKey } from "./instagram";
 import { syncVariantStock } from "./variants";
 
 export type CatalogProduct = {
@@ -245,6 +246,7 @@ function normalizeProduct(product: CatalogProduct): CatalogProduct {
 
 function normalizeInstagram(value: unknown): InstagramFeedItem[] {
   if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
   return value
     .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
     .map((item, index) => {
@@ -256,7 +258,13 @@ function normalizeInstagram(value: unknown): InstagramFeedItem[] {
         caption: typeof item.caption === "string" && item.caption.trim() ? item.caption : null,
       };
     })
-    .filter((item) => item.url.trim().length > 0);
+    .filter((item) => {
+      if (!item.url.trim()) return false;
+      const key = instagramUrlKey(item.url);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
 }
 
 function baseData(): CatalogData {

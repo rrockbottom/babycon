@@ -5,6 +5,37 @@ export type InstagramMedia = {
 
 const mediaCache = new Map<string, Promise<InstagramMedia | null>>();
 
+/**
+ * Canonical key for a feed link, used to block duplicate videos/posts.
+ * Tracking query strings (utm_*, si, etc.) and youtu.be/shorts/watch
+ * variants all collapse to the same key.
+ */
+export function instagramUrlKey(rawUrl: string) {
+  const url = rawUrl.trim();
+  if (!url) return "";
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^www\./i, "").replace(/^m\./i, "").toLowerCase();
+    if (host === "youtu.be") {
+      const id = parsed.pathname.replace(/^\//, "").split("/")[0];
+      if (id) return `youtube:${id}`;
+    }
+    if (host === "youtube.com") {
+      const id =
+        parsed.searchParams.get("v") ||
+        parsed.pathname.match(/^\/(?:embed|shorts)\/([^/?]+)/)?.[1];
+      if (id) return `youtube:${id}`;
+    }
+    if (host === "instagram.com") {
+      const match = parsed.pathname.match(/\/(reel|p|tv)\/([^/?]+)/);
+      if (match) return `instagram:${match[1]}:${match[2]}`;
+    }
+    return `${host}${parsed.pathname.replace(/\/+$/, "")}`.toLowerCase();
+  } catch {
+    return url.toLowerCase();
+  }
+}
+
 export function isInstagramUrl(rawUrl: string) {
   try {
     const host = new URL(rawUrl).hostname.replace(/^www\./i, "").toLowerCase();
